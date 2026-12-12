@@ -1,3 +1,4 @@
+import { domainModules } from './tests/helpers/domainModules.js';
 import js from '@eslint/js';
 import globals from 'globals';
 import sonarjs from 'eslint-plugin-sonarjs';
@@ -8,6 +9,12 @@ export default [
     ignores: ['node_modules/**', 'dist/**', 'coverage/**'],
   },
   js.configs.recommended,
+  {
+    files: domainModules,
+    rules: {
+      'no-restricted-globals': ['error', { globals: ['window', 'document'], checkGlobalObject: true }],
+    },
+  },
   sonarjs.configs.recommended,
   ...tseslint.configs.recommended.map((cfg) => ({
     ...cfg,

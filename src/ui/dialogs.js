@@ -41,16 +41,36 @@ export function createDialogsController({
   let pendingDeleteAction = null;
   let paletteActions = [];
 
-  btnCancelClear.addEventListener('click', () => confirmClearDialog.close());
+  // Consume Escape before the canvas sees it. A non-modal dialog opened
+  // with show() also needs an explicit close, unlike a modal dialog.
+  function bindCancel(dialog, button, clearPending) {
+    if (!dialog) return;
+    function cancel() {
+      clearPending();
+      dialog.close();
+    }
+    button?.addEventListener('click', cancel);
+    dialog.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.isComposing || !dialog.open) return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    });
+    dialog.addEventListener('cancel', clearPending);
+    dialog.addEventListener('close', () => {
+      if (!dialog.open) clearPending();
+    });
+  }
+
+  bindCancel(confirmClearDialog, btnCancelClear, () => {});
+  bindCancel(confirmReplaceDialog, btnCancelReplace, () => { pendingReplaceAction = null; });
+  bindCancel(deleteWarnDialog, btnCancelDeleteWarn, () => { pendingDeleteAction = null; });
+
   btnConfirmClear.addEventListener('click', () => {
     confirmClearDialog.close();
     onConfirmClearAll();
   });
 
-  btnCancelReplace.addEventListener('click', () => {
-    pendingReplaceAction = null;
-    confirmReplaceDialog.close();
-  });
   btnConfirmReplace.addEventListener('click', () => {
     const fn = pendingReplaceAction;
     pendingReplaceAction = null;
@@ -63,28 +83,13 @@ export function createDialogsController({
     }
   }
 
-  confirmReplaceDialog.addEventListener('cancel', () => {
-    pendingReplaceAction = null;
-  });
-  confirmReplaceDialog.addEventListener('close', () => {
-    pendingReplaceAction = null;
-  });
-
   // Non-blocking delete warning dialog for user-edited buildings (opened via .show(), not .showModal())
-  btnCancelDeleteWarn?.addEventListener('click', () => {
-    pendingDeleteAction = null;
-    deleteWarnDialog?.close();
-  });
   btnConfirmDeleteWarn?.addEventListener('click', () => {
     const fn = pendingDeleteAction;
     pendingDeleteAction = null;
     deleteWarnDialog?.close();
     if (fn) fn();
   });
-  deleteWarnDialog?.addEventListener('close', () => {
-    pendingDeleteAction = null;
-  });
-
   btnCloseShortcuts?.addEventListener('click', () => shortcutsDialog?.close());
   btnClosePalette?.addEventListener('click', () => paletteDialog?.close());
 

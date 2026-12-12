@@ -11,6 +11,13 @@ import {
 import { makeLcgRng } from './helpers/fixtures.js';
 
 describe('skyline generator', () => {
+  test('null options preserve the default count and legacy random source', () => {
+    const actual = generateRandomSkyline(null, makeLcgRng(42));
+    const expected = generateRandomSkyline(RANDOM_DEFAULTS.COUNT, makeLcgRng(42));
+    assert.equal(actual.length, RANDOM_DEFAULTS.COUNT);
+    assert.deepEqual(actual.map(b => b.name), expected.map(b => b.name));
+  });
+
   test('generates zero mechanical floors, compulsory bulkheads, and unique procured names', () => {
     const list = generateRandomSkyline(13, makeLcgRng(77));
     assert.equal(list.length, 13);

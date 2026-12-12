@@ -9,9 +9,15 @@ import {
   exportSelectedSavesToZipBytes,
   exportWorkspaceToZipBytes,
 } from '../src/storage.js';
+import { slugifyFilename } from '../src/storage/exporters.js';
 import { createMockStorage } from './helpers/mockStorage.js';
 
 describe('workspace storage & exports', () => {
+  test('filename slugs collapse separator runs and strip both edges', () => {
+    assert.equal(slugifyFilename(' --North / South--- '), 'north-south');
+    assert.equal(slugifyFilename('-'.repeat(10000)), 'skyline');
+  });
+
   test('multi-savefile lifecycle, autosave default, and default-save promotion', () => {
     const mockStorage = createMockStorage();
 

@@ -326,7 +326,7 @@ function pullSidebarGenToRibbon() {
   ];
   for (const [srcId, dest] of map) {
     const src = document.getElementById(srcId);
-    if (src && dest && document.activeElement !== dest) {
+    if (src && dest && !dest.matches(':focus')) {
       dest.value = src.value;
     }
   }

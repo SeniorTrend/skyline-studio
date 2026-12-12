@@ -475,9 +475,9 @@ function hexToRgb(hex) {
       : clean;
   if (full.length !== 6) return [0, 0, 0];
   return [
-    parseInt(full.slice(0, 2), 16),
-    parseInt(full.slice(2, 4), 16),
-    parseInt(full.slice(4, 6), 16),
+    Number.parseInt(full.slice(0, 2), 16),
+    Number.parseInt(full.slice(2, 4), 16),
+    Number.parseInt(full.slice(4, 6), 16),
   ];
 }
 

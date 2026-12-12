@@ -16,7 +16,7 @@ export function parseNumberedComplexName(name) {
   }
 
   // "Building 1, Tamar Wharf" / "Tower 2, Brindley Place"
-  const match = /^(Building|Tower)\s+(\d+),\s+(.+)$/.exec(trimmed);
+  const match = /^(Building|Tower)\s+(\d+),\s+(\S.*)$/.exec(trimmed);
   if (match) {
     return {
       style: match[1].toLowerCase(), // 'building' | 'tower'

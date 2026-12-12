@@ -594,7 +594,7 @@ function loadSaveIntoRuntime(save) {
   hasUnsavedManualEdits = false;
   autosave.resetForLoadedSave('Saved');
   store.replaceAll(save.buildings);
-  hydrateTimelineForSave(save);
+  hydrateTimelineForSave(save).catch(() => announce('Could not restore undo history.'));
   randomConfig = { ...save.config.randomConfig };
   generatorUI.syncFromConfig(randomConfig);
   selectedId = null;
@@ -1738,8 +1738,8 @@ function makeFloatingWindowDraggable(panelEl, handleEl, winKey) {
       // ignore
     }
     if (isMobilePortrait() || panelState.windows[winKey].mode !== 'floating') return;
-    const x = Math.round(parseFloat(panelEl.style.left) || 0);
-    const y = Math.round(parseFloat(panelEl.style.top) || 0);
+    const x = Math.round(Number.parseFloat(panelEl.style.left) || 0);
+    const y = Math.round(Number.parseFloat(panelEl.style.top) || 0);
     panelState.windows[winKey].x = x;
     panelState.windows[winKey].y = y;
     uiPrefs.update({ windows: { [winKey]: { x, y } } });
@@ -2130,7 +2130,7 @@ function closeExportSubmenu() {
 
 document.getElementById('btn-export-bldg-png')?.addEventListener('click', () => {
   closeExportSubmenu();
-  exportSelectedBuildingPng();
+  exportSelectedBuildingPng().catch(() => announce('Could not export the building PNG.'));
 });
 document.getElementById('btn-export-bldg-svg')?.addEventListener('click', () => {
   closeExportSubmenu();
@@ -2138,7 +2138,7 @@ document.getElementById('btn-export-bldg-svg')?.addEventListener('click', () => 
 });
 document.getElementById('btn-export-map-png')?.addEventListener('click', () => {
   closeExportSubmenu();
-  exportSkylineMapPng();
+  exportSkylineMapPng().catch(() => announce('Could not export the skyline PNG.'));
 });
 
 function toggleMeasureMode(force = null) {
@@ -2420,7 +2420,7 @@ hydrateIcons(document);
 bindTablistArrowNav(document);
 document.documentElement.dataset.focusMode = 'false';
 filesUI.render(workspaceStorage.getWorkspace(), 'Autosaved');
-hydrateTimelineForSave(workspaceStorage.getActiveSave());
+hydrateTimelineForSave(workspaceStorage.getActiveSave()).catch(() => announce('Could not restore undo history.'));
 generatorUI.syncFromConfig(randomConfig);
 updateCompassHud();
 syncFpsHud();

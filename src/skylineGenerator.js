@@ -21,7 +21,7 @@ export function generateRandomSkyline(countOrOptions = RANDOM_DEFAULTS.COUNT, le
   let includeBackgroundLayer = RANDOM_DEFAULTS.INCLUDE_BACKGROUND_LAYER;
   let rng = Math.random;
 
-  if (typeof countOrOptions === 'object' && countOrOptions !== null) {
+  if (countOrOptions && typeof countOrOptions === 'object') {
     count = Math.round(
       clamp(
         Number(countOrOptions.count ?? RANDOM_DEFAULTS.COUNT),

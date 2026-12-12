@@ -1,6 +1,25 @@
 // Universal Rich Studio Tooltip engine shared by both Classic Studio UI and Pro Ribbon UI.
 // Guarantees crisp, consistent tooltips on every interactive button, tab, swatch, input, and menu entry.
 
+// Consume each complete note once, even when many opening parentheses are unmatched.
+export function stripTooltipNotes(text) {
+  return text.replace(/[^\n\r\u2028\u2029]+/g, stripLineNotes);
+}
+
+function stripLineNotes(text) {
+  let result = '';
+  let start = 0;
+  while (start < text.length) {
+    const open = text.indexOf('(', start);
+    if (open === -1) break;
+    const end = text.indexOf(')', open + 1);
+    if (end === -1) break;
+    result += text.slice(start, open);
+    start = end + 1;
+  }
+  return result + text.slice(start);
+}
+
 export function createTooltipController({ onHoverChange = null } = {}) {
   let tipEl = document.getElementById('rich-tooltip');
   if (!tipEl) {
@@ -114,7 +133,7 @@ export function createTooltipController({ onHoverChange = null } = {}) {
 
   function lookupGlossary(text) {
     if (!text) return '';
-    const norm = text.toLowerCase().replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').trim();
+    const norm = stripTooltipNotes(text).toLowerCase().replace(/\s+/g, ' ').trim();
     if (LABEL_GLOSSARY[norm]) return LABEL_GLOSSARY[norm];
     for (const [key, val] of Object.entries(LABEL_GLOSSARY)) {
       if (norm.startsWith(key)) return val;

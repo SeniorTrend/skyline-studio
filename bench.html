@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Skyline Studio — Internal Headless Multi-Layer Benchmark</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: #111827;
+      color: #e5e7eb;
+    }
+    #bench-canvas {
+      display: block;
+      width: 1280px;
+      height: 720px;
+      max-width: 100%;
+      border: 1px solid #374151;
+      background: #0f172a;
+    }
+    #bench-output {
+      margin-top: 12px;
+      padding: 12px;
+      background: #1f2937;
+      border: 1px solid #374151;
+      border-radius: 4px;
+      font-size: 12px;
+      white-space: pre-wrap;
+      max-height: 360px;
+      overflow: auto;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bench-canvas" width="1280" height="720"></canvas>
+  <pre id="bench-output">Ready. Call window.__skylineBench.runMatrix() or pass ?autorun=matrix</pre>
+  <script type="module">
+    import {
+      BENCH_PRESETS,
+      runBenchMatrix,
+      runHeadlessBenchmark,
+    } from './src/bench/headlessBench.js';
+
+    const canvas = document.getElementById('bench-canvas');
+    const outputEl = document.getElementById('bench-output');
+    let lastResult = null;
+    let status = 'idle';
+
+    async function run(opts = {}) {
+      status = 'running';
+      outputEl.textContent = `Running ${opts.layers || 5}x${opts.perLayer || 100} (${opts.layerCacheMode || 'single'})...`;
+      lastResult = await runHeadlessBenchmark({ canvas, ...opts });
+      status = 'done';
+      outputEl.textContent = JSON.stringify(lastResult, null, 2);
+      return lastResult;
+    }
+
+    async function runMatrix(opts = {}) {
+      status = 'running';
+      outputEl.textContent = 'Running 4-way benchmark matrix (5x100 & 10x50 x single & per-layer)...';
+      lastResult = await runBenchMatrix(canvas, opts);
+      status = 'done';
+      outputEl.textContent = JSON.stringify(lastResult, null, 2);
+      return lastResult;
+    }
+
+    window.__skylineBench = {
+      presets: BENCH_PRESETS,
+      run,
+      runMatrix,
+      getStatus: () => status,
+      getLastResult: () => lastResult,
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const autorun = params.get('autorun');
+    if (autorun === 'matrix') {
+      runMatrix();
+    } else if (autorun === '1') {
+      const presetKey = params.get('preset') || '5x100';
+      const preset = BENCH_PRESETS[presetKey] || BENCH_PRESETS['5x100'];
+      const layerCacheMode = params.get('mode') === 'per-layer' ? 'per-layer' : 'single';
+      run({ ...preset, layerCacheMode });
+    }
+  </script>
+</body>
+</html>

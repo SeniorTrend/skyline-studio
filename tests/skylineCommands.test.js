@@ -1,0 +1,123 @@
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { createBuildingStore, createSeededRng } from '../src/model.js';
+import { createUiPrefsStore } from '../src/uiPrefs.js';
+import { createSkylineCommands } from '../src/app/skylineCommands.js';
+import { createMockStorage } from './helpers/mockStorage.js';
+
+describe('headless skylineCommands', () => {
+  test('adds, duplicates, rerolls name, and removes buildings without DOM', () => {
+    const store = createBuildingStore([]);
+    const uiPrefs = createUiPrefsStore(createMockStorage());
+    const commands = createSkylineCommands({ store, uiPrefs });
+    const rng = createSeededRng('cmd-test-1');
+
+    const added = commands.addRandomBuilding(300, rng);
+    assert.equal(added.ok, true);
+    assert.ok(added.building);
+    assert.equal(store.getAll().length, 1);
+
+    const dup = commands.duplicateBuilding(added.building.id, rng);
+    assert.equal(dup.ok, true);
+    assert.notEqual(dup.building.id, added.building.id);
+    assert.notEqual(dup.building.name, added.building.name);
+    assert.equal(store.getAll().length, 2);
+
+    const oldName = dup.building.name;
+    const renamed = commands.rerollBuildingName(dup.building.id, rng);
+    assert.notEqual(renamed.name, oldName);
+
+    const removed = commands.removeBuilding(dup.building.id);
+    assert.equal(removed.ok, true);
+    assert.equal(store.getAll().length, 1);
+  });
+
+  test('tracks per-building and global zone inheritance memory across buildings', () => {
+    const store = createBuildingStore([
+      { id: 'b1', name: 'Tower A', x: 100, width: 50, height: 120 },
+      { id: 'b2', name: 'Tower B', x: 200, width: 50, height: 120 },
+    ]);
+    const uiPrefs = createUiPrefsStore(createMockStorage());
+    const commands = createSkylineCommands({ store, uiPrefs });
+
+    // Edit mechanical template on b1
+    const res1 = commands.addInheritedZone('b1', 'mechanical');
+    assert.ok(res1.zone);
+    const updatedB1 = store.updateZone('b1', res1.zone.id, {
+      floors: 3,
+      floorHeight: 5.0,
+      mechStyle: 'bar',
+      barWidthRatio: 0.76,
+    });
+    const editedMech = updatedB1.zones.find((z) => z.id === res1.zone.id);
+    commands.rememberZoneTemplate('b1', editedMech);
+
+    // Adding mechanical zone to b2 inherits b1's global template
+    const res2 = commands.addInheritedZone('b2', 'mechanical');
+    assert.equal(res2.zone.floors, 3);
+    assert.equal(res2.zone.floorHeight, 5.0);
+    assert.equal(res2.zone.barWidthRatio, 0.76);
+  });
+
+  test('randomizeSkyline replaces store deterministically and refreshes seed on request', () => {
+    const store = createBuildingStore([]);
+    const uiPrefs = createUiPrefsStore(createMockStorage());
+    const commands = createSkylineCommands({ store, uiPrefs });
+
+    const baseConfig = {
+      count: 6,
+      minHeight: 80,
+      maxHeight: 300,
+      distribution: 'normal',
+      mean: 180,
+      stdDev: 40,
+      includeBackgroundLayer: true,
+      seed: '998877665',
+    };
+    const r1 = commands.randomizeSkyline(baseConfig, { useFreshSeed: false });
+    assert.equal(r1.buildings.length, 6);
+    assert.equal(r1.config.seed, '998877665');
+
+    const r2 = commands.randomizeSkyline(baseConfig, {
+      useFreshSeed: true,
+      rng: createSeededRng('fresh-seed'),
+    });
+    assert.notEqual(r2.config.seed, '998877665');
+    assert.equal(store.getAll().length, 6);
+  });
+
+  test('internal clipboard supports copy, cut, and paste with cursor placement and unique naming', () => {
+    const store = createBuildingStore([
+      { id: 'b1', name: 'Meridian Tower', x: 100, width: 44, height: 180, tone: 'deep-cobalt' },
+    ]);
+    const uiPrefs = createUiPrefsStore(createMockStorage());
+    const commands = createSkylineCommands({ store, uiPrefs });
+    const rng = createSeededRng('clip-test');
+
+    assert.equal(commands.hasClipboard(), false);
+    assert.equal(commands.pasteBuilding({ rng }).reason, 'empty');
+
+    // Copy + Paste -> preserves geometry/tone, generates unique name, offsets X
+    const copied = commands.copyBuilding('b1');
+    assert.equal(copied.ok, true);
+    assert.equal(commands.hasClipboard(), true);
+    const p1 = commands.pasteBuilding({ rng });
+    assert.equal(p1.ok, true);
+    assert.equal(p1.building.width, 44);
+    assert.equal(p1.building.tone, 'deep-cobalt');
+    assert.notEqual(p1.building.name, 'Meridian Tower');
+    assert.ok(p1.building.x > 100);
+    assert.equal(store.getAll().length, 2);
+
+    // Cut + Paste at worldX -> removes original, then restores exact name centered on worldX
+    const cut = commands.cutBuilding('b1');
+    assert.equal(cut.ok, true);
+    assert.equal(store.getAll().length, 1);
+    const p2 = commands.pasteBuilding({ worldX: 500, rng });
+    assert.equal(p2.ok, true);
+    assert.equal(p2.building.name, 'Meridian Tower');
+    assert.equal(p2.building.x, 500 - 22);
+    assert.equal(store.getAll().length, 2);
+  });
+});

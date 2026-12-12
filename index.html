@@ -1,0 +1,1289 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var savedScheme = localStorage.getItem('color-scheme');
+        if (savedScheme === 'light' || savedScheme === 'dark') {
+          document.querySelector('meta[name="color-scheme"]').content = savedScheme;
+        }
+      } catch (e) {}
+    </script>
+    <title>Skyline Studio — 1:1 Metric Architectural Elevation</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand-group">
+          <button
+            type="button"
+            class="btn btn-ghost btn-toggle-panel"
+            id="btn-toggle-sidebar"
+            aria-expanded="true"
+            aria-controls="workspace-sidebar"
+            aria-label="Toggle Studio sidebar menu"
+            title="Toggle Studio Sidebar (Files, Buildings & Generator)"
+          >
+            <span class="studio-icon-wide" data-icon="panel-left" data-icon-size="14"></span>
+            <span class="studio-icon-compact" data-icon="menu" data-icon-size="16"></span>
+            <span class="studio-label-wide">Studio</span>
+          </button>
+          <span class="topbar-divider" aria-hidden="true"></span>
+          <span class="brand-dock-logo" role="img" aria-label="Skyline Studio" title="Skyline Studio">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 21h18" />
+              <path d="M5 21V9h4v12" />
+              <path d="M9 21V4h6v17" />
+              <path d="M15 21v-8h4v8" />
+              <path d="M11 7h2M11 11h2M11 15h2" />
+            </svg>
+          </span>
+          <h1 class="brand-title-text">Skyline Studio</h1>
+          <button
+            type="button"
+            class="version-link"
+            id="btn-version"
+            aria-label="Version 0.8.1 changelog"
+            title="View changelog"
+          >
+            v0.8.1
+          </button>
+          <span class="topbar-divider hide-narrow" aria-hidden="true"></span>
+          <span class="scale-readout" id="scale-readout">1:1 &middot; 1 m = 1.00 px</span>
+          <span class="viewport-readout" id="viewport-readout">1280 &times; 720 m</span>
+        </div>
+
+        <div class="topbar-right">
+          <div class="toolbar-actions" role="toolbar" aria-label="Quick skyline actions">
+            <button
+              type="button"
+              class="btn btn-primary"
+              id="btn-add-building"
+              data-tip-title="Add Building"
+              data-tip-desc="Place a new multi-zone tower onto the skyline."
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
+                <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
+                <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
+                <path d="M10 6h4M10 10h4M10 14h4M10 18h4" />
+              </svg>
+              <span>Add<span class="hide-mobile"> Building</span></span>
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon"
+              id="btn-undo-top"
+              disabled
+              aria-label="Undo"
+              data-tip-title="Undo"
+              data-tip-shortcut="Ctrl+Z"
+              data-tip-desc="Undo the last skyline change."
+            >
+              <span data-icon="undo-2" data-icon-size="15"></span>
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon"
+              id="btn-redo-top"
+              disabled
+              aria-label="Redo"
+              data-tip-title="Redo"
+              data-tip-shortcut="Ctrl+Shift+Z"
+              data-tip-desc="Redo the previously undone skyline change."
+            >
+              <span data-icon="redo-2" data-icon-size="15"></span>
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon"
+              id="btn-cut-top"
+              disabled
+              aria-label="Cut selected building"
+              data-tip-title="Cut Building"
+              data-tip-shortcut="Ctrl+X"
+              data-tip-desc="Remove the selected tower and move it to the internal clipboard."
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="6" cy="6" r="3" />
+                <path d="M8.12 8.12 12 12" />
+                <path d="M20 4 8.12 15.88" />
+                <circle cx="6" cy="18" r="3" />
+                <path d="M14.8 14.8 20 20" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon"
+              id="btn-copy-top"
+              disabled
+              aria-label="Copy selected building"
+              data-tip-title="Copy Building"
+              data-tip-shortcut="Ctrl+C"
+              data-tip-desc="Copy the selected tower's zones, bulkhead, and facade tone to the internal clipboard."
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon"
+              id="btn-paste-top"
+              disabled
+              aria-label="Paste building from clipboard"
+              data-tip-title="Paste Building"
+              data-tip-shortcut="Ctrl+V"
+              data-tip-desc="Paste the tower currently stored in your internal clipboard."
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 2H9a1 1 0 0 0-1 1v2c0 .6.4 1 1 1h6c.6 0 1-.4 1-1V3c0-.6-.4-1-1-1Z" />
+                <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2M16 4h2a2 2 0 0 1 2 2v2M11 14h10" />
+                <path d="m17 10 4 4-4 4" />
+              </svg>
+            </button>
+          </div>
+
+          <span class="topbar-divider hide-mobile" aria-hidden="true"></span>
+
+          <div class="zoom-cluster" role="group" aria-label="Canvas zoom and editor">
+            <button type="button" class="btn btn-ghost btn-icon" id="btn-zoom-out" aria-label="Zoom out">
+              &minus;
+            </button>
+            <div class="zoom-slider-wrap">
+              <label for="zoom-slider" class="visually-hidden">Canvas zoom level</label>
+              <input
+                type="range"
+                id="zoom-slider"
+                min="1"
+                max="2"
+                step="0.05"
+                value="1"
+                aria-valuetext="1.00 times, 1 meter equals 1.00 pixels"
+              />
+            </div>
+            <button type="button" class="btn btn-ghost btn-icon" id="btn-zoom-in" aria-label="Zoom in">
+              +
+            </button>
+            <button type="button" class="btn btn-ghost btn-chip" id="btn-zoom-1x" aria-pressed="true">
+              1&times;
+            </button>
+            <button type="button" class="btn btn-ghost btn-chip" id="btn-zoom-2x" aria-pressed="false">
+              2&times;
+            </button>
+            <button type="button" class="btn btn-ghost" id="btn-reset-view">
+              Reset<span class="hide-mobile"> View</span>
+            </button>
+            <span class="topbar-divider" aria-hidden="true"></span>
+            <button
+              type="button"
+              class="btn btn-ghost"
+              id="btn-view-menu"
+              aria-haspopup="true"
+              aria-expanded="false"
+              aria-controls="view-menu-dropdown"
+              data-tip-title="View &amp; Windows Menu"
+              data-tip-desc="Reopen hidden windows, switch any window between Dock and Float, or replay the Quick Tour."
+            >
+              <span data-icon="eye" data-icon-size="13"></span>
+              <span>View</span>
+              <span data-icon="chevron-down" data-icon-size="11"></span>
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-toggle-panel"
+              id="btn-toggle-editor"
+              aria-expanded="false"
+              aria-controls="building-editor-panel"
+              title="Toggle Building Editor"
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.3" />
+                <line x1="10" y1="2.5" x2="10" y2="13.5" stroke="currentColor" stroke-width="1.3" />
+              </svg>
+              <span>Editor</span>
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon"
+              id="btn-open-settings"
+              aria-label="General settings"
+              title="General Settings (Theme, Accessibility, Defaults & Experimental)"
+            >
+              <span data-icon="settings" data-icon-size="15"></span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="stage layout-docked" id="stage">
+        <!-- Unified Toggleable Left Studio Sidebar: Savefiles + Buildings + Inline Generator -->
+        <aside
+          id="workspace-sidebar"
+          class="studio-panel panel-sidebar"
+          aria-label="Studio workspace sidebar"
+        >
+          <div class="panel-resize-handle panel-resize-right" id="sidebar-resize-handle" title="Drag to resize Studio Sidebar" aria-hidden="true"></div>
+          <button
+            type="button"
+            class="sheet-handle-btn"
+            id="btn-sidebar-expand"
+            aria-label="Expand studio sheet"
+            aria-expanded="false"
+          >
+            <span class="sheet-handle-pill" aria-hidden="true"></span>
+          </button>
+
+          <div class="sidebar-top-tabs">
+            <div class="underline-tabs" role="tablist" aria-label="Studio sidebar sections">
+              <button
+                type="button"
+                class="tab-btn"
+                id="tab-files"
+                role="tab"
+                aria-selected="false"
+                aria-controls="pane-files"
+                data-tip-title="Savefiles &amp; Export"
+                data-tip-desc="Manage browser savefiles, autosave, and JSON / XML / ZIP exports."
+              >
+                Files
+              </button>
+              <button
+                type="button"
+                class="tab-btn"
+                id="tab-buildings"
+                role="tab"
+                aria-selected="true"
+                aria-controls="pane-buildings"
+                data-tip-title="Buildings Outliner"
+                data-tip-desc="Search, filter, and organize all Foreground and Background buildings."
+              >
+                Buildings
+              </button>
+              <button
+                type="button"
+                class="tab-btn"
+                id="tab-generate"
+                role="tab"
+                aria-selected="false"
+                aria-controls="pane-generate"
+                data-tip-title="Skyline Generator"
+                data-tip-desc="Generate deterministic seeded skylines with Normal, Uniform, or Center-Peak heights."
+              >
+                Generate
+              </button>
+            </div>
+            <div class="sidebar-header-actions">
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs btn-layout-mode"
+                id="btn-sidebar-mode"
+                aria-pressed="false"
+                title="Switch between docked sidebar (outside canvas) and floating overlay (inside canvas)"
+              >
+                Float
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs btn-panel-close"
+                id="btn-close-sidebar"
+                aria-label="Close studio sidebar"
+              >
+                &times;
+              </button>
+            </div>
+          </div>
+
+          <!-- Pane 1: Dedicated Searchable Buildings Outliner -->
+          <div class="panel-body sidebar-pane" id="pane-buildings" role="tabpanel" aria-labelledby="tab-buildings">
+            <section class="sidebar-section buildings-section" aria-label="Buildings list">
+              <div class="section-bar">
+                <div class="section-bar-left">
+                  <h2>Buildings</h2>
+                  <span class="building-count" id="building-count">14/100</span>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs btn-danger-quiet"
+                  id="btn-clear-all"
+                  aria-label="Clear all buildings"
+                  data-tip-title="Clear All Buildings"
+                  data-tip-desc="Remove all buildings from the active skyline (asks confirmation first)."
+                >
+                  Clear
+                </button>
+              </div>
+
+              <div class="search-box">
+                <label for="input-building-search" class="visually-hidden">Search buildings by name</label>
+                <input
+                  type="text"
+                  id="input-building-search"
+                  placeholder="Search buildings…"
+                  autocomplete="off"
+                  data-tip-title="Search Buildings"
+                  data-tip-desc="Filter towers live by building name or street address."
+                />
+                <button
+                  type="button"
+                  class="search-clear-btn"
+                  id="btn-clear-search"
+                  aria-label="Clear building search"
+                  hidden
+                >
+                  &times;
+                </button>
+              </div>
+
+              <div class="segmented-control segmented-3" role="group" aria-label="Filter buildings by layer">
+                <button type="button" class="seg-btn" data-layer-filter="all" aria-pressed="true">
+                  All
+                </button>
+                <button type="button" class="seg-btn" data-layer-filter="foreground" aria-pressed="false">
+                  Foreground
+                </button>
+                <button type="button" class="seg-btn" data-layer-filter="background" aria-pressed="false">
+                  Background
+                </button>
+              </div>
+
+              <div class="all-mode-row" id="all-mode-row">
+                <span class="all-mode-label">All View</span>
+                <div class="segmented-control segmented-2" role="group" aria-label="All buildings layout mode">
+                  <button type="button" class="seg-btn" data-all-mode="tree" aria-pressed="true">
+                    Tree
+                  </button>
+                  <button type="button" class="seg-btn" data-all-mode="divided" aria-pressed="false">
+                    Divided
+                  </button>
+                </div>
+              </div>
+
+              <p class="empty-selection" id="list-empty-state" hidden>
+                No buildings on the canvas. Click <strong>+ Add</strong> or right-click the sky.
+              </p>
+              <div class="building-list-container" id="building-list-container"></div>
+            </section>
+          </div>
+
+          <!-- Pane 2: Dedicated Browser Savefiles & Export/Import -->
+          <div class="panel-body sidebar-pane" id="pane-files" role="tabpanel" aria-labelledby="tab-files" hidden>
+            <section class="sidebar-section savefiles-section" aria-label="Browser savefiles">
+              <div class="section-bar">
+                <div class="section-bar-left">
+                  <h2>Savefiles</h2>
+                  <span class="save-status-text" id="files-save-status">Autosaved</span>
+                </div>
+                <div class="section-bar-actions">
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-new-blank-save" title="New blank savefile">
+                    + New
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-clone-save" title="Save active skyline as a new copy">
+                    Save As
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-select-all-saves" title="Select or clear all savefiles">
+                    Select All
+                  </button>
+                </div>
+              </div>
+
+              <div class="saves-batch-bar" id="saves-batch-bar" hidden>
+                <span id="saves-batch-count">0 selected</span>
+                <div class="saves-batch-actions">
+                  <button type="button" class="btn btn-ghost btn-2xs" id="btn-batch-export-zip">Export Selected ZIP</button>
+                  <button type="button" class="btn btn-ghost btn-2xs btn-danger-quiet" id="btn-batch-delete-saves">Delete Selected</button>
+                </div>
+              </div>
+
+              <ul class="saves-list" id="saves-list" role="list"></ul>
+
+              <div class="active-save-tools">
+                <div class="name-input-row">
+                  <label for="input-save-name" class="visually-hidden">Active savefile name</label>
+                  <input type="text" id="input-save-name" maxlength="48" autocomplete="off" />
+                  <button type="button" class="btn btn-xs" id="btn-rename-save">Rename</button>
+                  <button type="button" class="btn btn-xs btn-primary" id="btn-save-now">
+                    <span data-icon="save" data-icon-size="13"></span>
+                    <span>Save</span>
+                  </button>
+                </div>
+                <div class="save-io-row">
+                  <label class="zone-divider-toggle" for="input-autosave">
+                    <input type="checkbox" id="input-autosave" checked />
+                    <span>Autosave</span>
+                  </label>
+                  <div class="export-mini-group">
+                    <button type="button" class="btn btn-ghost btn-2xs" id="btn-import-json" title="Import Skyline Studio JSON file">
+                      <span data-icon="upload" data-icon-size="12"></span>
+                      <span>Import</span>
+                    </button>
+                    <input type="file" id="input-import-file" accept=".json,application/json" hidden />
+                    <div class="export-menu-wrap">
+                      <button type="button" class="btn btn-ghost btn-2xs" id="btn-export-menu" aria-haspopup="menu" aria-expanded="false">
+                        <span data-icon="download" data-icon-size="12"></span>
+                        <span>Export</span>
+                        <span data-icon="chevron-down" data-icon-size="11"></span>
+                      </button>
+                      <div class="export-submenu" id="export-submenu" role="menu" hidden>
+                        <button type="button" class="export-submenu-item" id="btn-export-json" role="menuitem">Export to JSON</button>
+                        <button type="button" class="export-submenu-item" id="btn-export-xml" role="menuitem">Export to XML</button>
+                        <button type="button" class="export-submenu-item" id="btn-export-zip" role="menuitem">Export All to ZIP</button>
+                        <button type="button" class="export-submenu-item" id="btn-export-selected-zip" role="menuitem" disabled>Export Selected to ZIP</button>
+                        <div class="export-submenu-divider" role="separator"></div>
+                        <button type="button" class="export-submenu-item" id="btn-export-bldg-png" role="menuitem">Export Building (PNG 1:1)</button>
+                        <button type="button" class="export-submenu-item" id="btn-export-bldg-svg" role="menuitem">Export Building (SVG 1:1)</button>
+                        <button type="button" class="export-submenu-item" id="btn-export-map-png" role="menuitem">Export Skyline Map (PNG 1:1)</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <p class="import-diagnostic" id="files-import-diagnostic" role="alert" hidden></p>
+              </div>
+
+              <div class="files-about-footer">
+                <button type="button" class="btn btn-ghost btn-2xs" id="btn-files-about">
+                  <span data-icon="info" data-icon-size="12"></span>
+                  <span>About</span>
+                </button>
+                <button type="button" class="btn btn-ghost btn-2xs" id="btn-files-shortcuts">
+                  <span data-icon="keyboard" data-icon-size="12"></span>
+                  <span>Shortcuts</span>
+                </button>
+                <button type="button" class="btn btn-ghost btn-2xs" id="btn-files-tour">
+                  <span data-icon="help-circle" data-icon-size="12"></span>
+                  <span>Help / Tour</span>
+                </button>
+              </div>
+            </section>
+          </div>
+
+          <!-- Pane 2: Inline Randomizer / Generator -->
+          <div class="panel-body sidebar-pane" id="pane-generate" role="tabpanel" aria-labelledby="tab-generate" hidden>
+            <div class="generator-card">
+              <div class="section-bar">
+                <h2>Skyline Generator</h2>
+                <span class="meta-caption">Max 100</span>
+              </div>
+
+              <div class="field-group">
+                <div class="field-row-header">
+                  <label for="input-rand-count-range">Building Count</label>
+                  <div class="num-unit">
+                    <label for="input-rand-count-num" class="visually-hidden">Number of buildings</label>
+                    <input type="number" id="input-rand-count-num" min="1" max="100" step="1" value="13" />
+                    <span>buildings</span>
+                  </div>
+                </div>
+                <input type="range" id="input-rand-count-range" min="1" max="100" step="1" value="13" />
+              </div>
+
+              <div class="field-inline-name">
+                <label for="input-rand-dist">Height Distribution</label>
+                <select id="input-rand-dist">
+                  <option value="normal" selected>Normal Distribution (Gaussian)</option>
+                  <option value="uniform">Uniform Random</option>
+                  <option value="skyline">Urban Skyline (Center-Peak)</option>
+                </select>
+              </div>
+
+              <div class="footprint-grid" id="normal-params-row">
+                <div class="compact-field">
+                  <label for="input-rand-mean">Mean (m)</label>
+                  <input type="number" id="input-rand-mean" min="50" max="1000" step="5" value="195" />
+                </div>
+                <div class="compact-field">
+                  <label for="input-rand-stddev">Standard Deviation (m)</label>
+                  <input type="number" id="input-rand-stddev" min="5" max="400" step="5" value="85" />
+                </div>
+              </div>
+
+              <div class="footprint-grid">
+                <div class="compact-field">
+                  <label for="input-rand-min-h">Min Height (m)</label>
+                  <input type="number" id="input-rand-min-h" min="50" max="1000" step="10" value="50" />
+                </div>
+                <div class="compact-field">
+                  <label for="input-rand-max-h">Max Height (m)</label>
+                  <input type="number" id="input-rand-max-h" min="50" max="1000" step="10" value="400" />
+                </div>
+              </div>
+
+              <label class="zone-divider-toggle" for="input-rand-two-layers">
+                <input type="checkbox" id="input-rand-two-layers" checked />
+                <span>2 layers (Foreground + Background)</span>
+              </label>
+
+              <div class="field-inline-name">
+                <label for="input-rand-seed">Seed</label>
+                <div class="name-input-row">
+                  <input type="text" id="input-rand-seed" maxlength="40" autocomplete="off" value="1482930174" />
+                  <button type="button" class="btn btn-xs" id="btn-new-seed">New</button>
+                </div>
+                <span class="seed-hint">Same seed + settings reproduce the exact skyline.</span>
+              </div>
+
+              <div class="generator-actions">
+                <div class="generator-actions-row">
+                  <button type="button" class="btn btn-primary" id="btn-apply-rand">
+                    Generate
+                  </button>
+                  <button type="button" class="btn" id="btn-randomize" title="Roll a new random seed and generate immediately">
+                    Randomize
+                  </button>
+                </div>
+                <button type="button" class="btn btn-full" id="btn-reset-skyline">
+                  Restore Default Skyline
+                </button>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Primary Interactive Canvas Viewport -->
+        <div class="canvas-viewport" id="canvas-viewport">
+          <canvas
+            id="skyline-canvas"
+            aria-label="Interactive daytime architectural skyline canvas at 1 meter equals 1 CSS pixel scale"
+          ></canvas>
+
+          <div class="canvas-hud-bottom" aria-hidden="false">
+            <div class="metric-scale-bar" aria-label="Graphic scale bar">
+              <div class="scale-bar-line" id="scale-bar-line"></div>
+              <span class="scale-bar-label" id="scale-bar-label">100 m (100 px)</span>
+            </div>
+            <span class="compass-indicator" id="compass-indicator" title="Skyline compass orientation (East–West axis)">
+              W &middot; Facing N &middot; E
+            </span>
+            <span
+              class="fps-indicator"
+              id="fps-indicator"
+              title="Live canvas framerate and average draw duration"
+              aria-live="off"
+              hidden
+            >
+              60 FPS
+            </span>
+            <p class="canvas-caption">
+              Scroll to zoom &middot; Drag to pan &middot; Right-click for menu
+            </p>
+          </div>
+        </div>
+
+        <!-- Standalone Right Building Editor Panel -->
+        <aside
+          id="building-editor-panel"
+          class="studio-panel panel-editor"
+          aria-label="Building editor"
+          hidden
+        >
+          <div class="panel-resize-handle panel-resize-left" id="editor-resize-handle" title="Drag to resize Building Editor" aria-hidden="true"></div>
+          <button
+            type="button"
+            class="sheet-handle-btn"
+            id="btn-editor-expand"
+            aria-label="Expand editor sheet"
+            aria-expanded="false"
+          >
+            <span class="sheet-handle-pill" aria-hidden="true"></span>
+          </button>
+
+          <div class="panel-header">
+            <div class="panel-title-row">
+              <h2 id="editor-title">Building Editor</h2>
+            </div>
+            <div class="panel-header-actions">
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs btn-layout-mode"
+                id="btn-editor-mode"
+                aria-pressed="false"
+                data-tip-title="Dock / Float Building Editor"
+                data-tip-desc="Detach the Building Editor into a draggable floating window, or dock it flush to the right edge."
+              >
+                Float
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs btn-panel-close"
+                id="btn-close-editor"
+                aria-label="Hide building editor"
+              >
+                &times;
+              </button>
+            </div>
+          </div>
+
+          <div class="panel-body">
+            <section class="inspector-editor" id="editor-section" hidden>
+              <div class="editor-subtabs" role="tablist" aria-label="Building editor sections">
+                <button
+                  type="button"
+                  class="editor-subtab"
+                  role="tab"
+                  id="tab-btn-general"
+                  data-editor-tab="general"
+                  aria-selected="true"
+                  aria-controls="tab-panel-general"
+                >
+                  General
+                </button>
+                <button
+                  type="button"
+                  class="editor-subtab"
+                  role="tab"
+                  id="tab-btn-structure"
+                  data-editor-tab="structure"
+                  aria-selected="false"
+                  aria-controls="tab-panel-structure"
+                >
+                  Structure
+                </button>
+                <button
+                  type="button"
+                  class="editor-subtab"
+                  role="tab"
+                  id="tab-btn-facade"
+                  data-editor-tab="facade"
+                  aria-selected="false"
+                  aria-controls="tab-panel-facade"
+                >
+                  Facade
+                </button>
+              </div>
+
+              <div
+                class="editor-tabpanel"
+                id="tab-panel-general"
+                role="tabpanel"
+                aria-labelledby="tab-btn-general"
+                data-editor-tabpanel="general"
+              >
+                <div class="field-inline-name">
+                  <label for="input-name">Name</label>
+                  <div class="name-input-row">
+                    <input type="text" id="input-name" maxlength="56" autocomplete="off" />
+                    <button
+                      type="button"
+                      class="btn btn-compact"
+                      id="btn-reroll-name"
+                      aria-label="Reroll building name"
+                    >
+                      <span data-icon="refresh-cw" data-icon-size="12"></span>
+                      <span>Reroll Name</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="building-info-card" aria-label="Building information">
+                  <span class="group-label">Building Information</span>
+                  <dl class="building-info-grid">
+                    <div class="building-info-row" data-tip-title="Architectural Height" data-tip-desc="CTBUH Height to Architectural Top: main roof plus integral architectural crowns, parapets, or spires (excludes utilitarian bulkheads and antennas).">
+                      <dt>Architectural Height</dt>
+                      <dd id="metric-arch-height">&mdash;</dd>
+                    </div>
+                    <div class="building-info-row" data-tip-title="Tip Height" data-tip-desc="CTBUH Height to Tip: absolute highest point of the structure, including bulkheads, spires, and antennas.">
+                      <dt>Tip</dt>
+                      <dd id="metric-tip">&mdash;</dd>
+                    </div>
+                    <div class="building-info-row" data-tip-title="Roof Height" data-tip-desc="Elevation of the main horizontal structural roof slab (top of the highest floor zone).">
+                      <dt>Roof</dt>
+                      <dd id="metric-roof">&mdash;</dd>
+                    </div>
+                    <div class="building-info-row" data-tip-title="Top Floor" data-tip-desc="CTBUH Highest Occupied Floor: floor-slab elevation of the highest non-mechanical occupied floor.">
+                      <dt>Top Floor</dt>
+                      <dd id="metric-top-floor">&mdash;</dd>
+                    </div>
+                    <div class="building-info-row" data-tip-title="Floors (incl. Mechanical)" data-tip-desc="Total number of floors in the tower, including lobby, occupied, and mechanical floors.">
+                      <dt>Floors (incl. Mechanical)</dt>
+                      <dd id="metric-floors-incl">&mdash;</dd>
+                    </div>
+                    <div class="building-info-row" data-tip-title="Floors (excl. Mechanical)" data-tip-desc="Count of occupied and lobby floors only, excluding mechanical plant floors.">
+                      <dt>Floors (excl. Mechanical)</dt>
+                      <dd id="metric-floors-excl">&mdash;</dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div class="field-group">
+                  <span class="group-label" id="layer-label">Layer</span>
+                  <div class="segmented-control segmented-2" role="group" aria-labelledby="layer-label">
+                    <button type="button" class="seg-btn" id="btn-layer-fg" aria-pressed="true">
+                      Foreground
+                    </button>
+                    <button type="button" class="seg-btn" id="btn-layer-bg" aria-pressed="false">
+                      Background
+                    </button>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <div class="field-row-header">
+                    <label for="input-width-range">Site Width</label>
+                    <div class="site-width-controls">
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-xs site-width-lock-btn is-locked"
+                        id="btn-site-width-lock"
+                        aria-pressed="true"
+                        aria-label="Site width locked (click to allow shrinking building)"
+                        data-tip-title="Site Width Locked"
+                        data-tip-desc="Locked: site can expand up to 200 m, but cannot shrink smaller than the building bulk. Click to unlock."
+                      >
+                        <span data-icon="lock" data-icon-size="13"></span>
+                      </button>
+                      <div class="num-unit">
+                        <label for="input-width-num" class="visually-hidden">Site width in meters</label>
+                        <input type="number" id="input-width-num" min="16" max="200" step="1" />
+                        <span>m</span>
+                      </div>
+                    </div>
+                  </div>
+                  <input type="range" id="input-width-range" min="16" max="200" step="1" value="44" />
+                </div>
+
+                <div class="field-row-compact">
+                  <label for="input-x-num">Position X</label>
+                  <div class="num-unit">
+                    <input type="number" id="input-x-num" min="-2000" max="12000" step="1" />
+                    <span>m</span>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                class="editor-tabpanel"
+                id="tab-panel-structure"
+                role="tabpanel"
+                aria-labelledby="tab-btn-structure"
+                data-editor-tabpanel="structure"
+                hidden
+              >
+                <div class="building-info-card structure-summary-card" aria-label="Structure summary">
+                  <dl class="building-info-grid">
+                    <div class="building-info-row" data-tip-title="Largest Structural Width" data-tip-desc="Widest floor zone across the building bulk (excluding the roof bulkhead).">
+                      <dt>Largest Structural Width</dt>
+                      <dd id="struct-largest-width">&mdash;</dd>
+                    </div>
+                    <div class="building-info-row" data-tip-title="Site Width &amp; Utilization" data-tip-desc="Total lot width and percentage occupied by the widest structural zone.">
+                      <dt>Site Width</dt>
+                      <dd id="struct-site-width">&mdash;</dd>
+                    </div>
+                    <div class="building-info-row" data-tip-title="Massing Profile" data-tip-desc="Indicates whether the tower has uniform width or stepped setbacks.">
+                      <dt>Massing Profile</dt>
+                      <dd id="struct-setbacks">Uniform</dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div class="zone-highlight-bar" id="zone-highlight-bar" hidden>
+                  <span class="zone-highlight-label">
+                    Highlighted: <strong id="zone-highlight-name">&mdash;</strong>
+                  </span>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-zone-highlight">
+                    Clear
+                  </button>
+                </div>
+
+                <div class="taper-groups-panel" id="taper-groups-panel">
+                  <div class="subsection-header">
+                    <h3>Taper Sets</h3>
+                    <button type="button" class="btn btn-ghost btn-xs" id="btn-add-taper-group">+ Add Set</button>
+                  </div>
+                  <p class="taper-groups-empty" id="taper-groups-empty">
+                    Create a Taper Set to apply a shared continuous taper across selected zones.
+                  </p>
+                  <div class="taper-groups-list" id="taper-groups-list"></div>
+                </div>
+
+                <div class="zones-panel">
+                  <div class="subsection-header">
+                    <h3>Floor Zones <span class="order-hint">(Roof &rarr; Base)</span></h3>
+                    <div class="zone-add-buttons">
+                      <button type="button" class="btn btn-ghost btn-xs" id="btn-add-zone">
+                        + Zone
+                      </button>
+                      <button type="button" class="btn btn-ghost btn-xs" id="btn-add-mech">
+                        + Mech
+                      </button>
+                      <label for="select-add-zone-kind" class="visually-hidden">Add zone by type</label>
+                      <select id="select-add-zone-kind" class="zone-add-select" title="Add zone by type">
+                        <option value="">Type&hellip;</option>
+                        <option value="occupied">Occupied Zone</option>
+                        <option value="mechanical">Mechanical Zone</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="zone-card bulkhead-zone-card" id="bulkhead-zone-card" data-kind="bulkhead">
+                    <div class="zone-card-top">
+                      <span class="zone-kind-locked" data-tip-title="Roof Bulkhead" data-tip-desc="Topmost required mechanical/elevator overrun zone. Excluded from Roof, Architectural Height, and Floor Counts; contributes to Tip height.">Roof Bulkhead</span>
+                      <span class="zone-elev-badge" id="bh-elev-badge">&mdash;</span>
+                      <span class="meta-caption">Locked Top</span>
+                    </div>
+                    <div class="bulkhead-grid">
+                      <div class="compact-field">
+                        <label for="input-bh-height">Height (m)</label>
+                        <input type="number" id="input-bh-height" min="3.5" max="24" step="0.5" />
+                      </div>
+                      <div class="compact-field">
+                        <label for="input-bh-width">Width (m)</label>
+                        <input type="number" id="input-bh-width" min="5" max="198" step="1" />
+                      </div>
+                      <div class="compact-field">
+                        <label for="input-bh-offset">Align (%)</label>
+                        <input type="number" id="input-bh-offset" min="5" max="95" step="5" />
+                      </div>
+                    </div>
+                    <div class="segmented-control segmented-3" role="group" aria-label="Roof bulkhead horizontal alignment">
+                      <button type="button" class="seg-btn" id="btn-bh-left" aria-pressed="false">
+                        Left
+                      </button>
+                      <button type="button" class="seg-btn" id="btn-bh-center" aria-pressed="true">
+                        Center
+                      </button>
+                      <button type="button" class="seg-btn" id="btn-bh-right" aria-pressed="false">
+                        Right
+                      </button>
+                    </div>
+                    <div class="bulkhead-taper-checks">
+                      <label class="zone-divider-toggle" for="input-bh-apex">
+                        <input type="checkbox" id="input-bh-apex" />
+                        <span>Triangular Apex (0 m)</span>
+                      </label>
+                      <label class="zone-divider-toggle" for="input-bh-integrate-eq">
+                        <input type="checkbox" id="input-bh-integrate-eq" />
+                        <span>Integrate Equilateral (30&deg;/30&deg;)</span>
+                      </label>
+                    </div>
+                    <div class="bulkhead-int-row" id="bh-int-floors-row" hidden>
+                      <label for="input-bh-int-floors">Absorb Floors (n)</label>
+                      <input type="number" id="input-bh-int-floors" min="0" max="0" step="1" value="0" />
+                      <span class="meta-caption" id="bh-int-floors-hint">max 0</span>
+                    </div>
+                    <div class="zone-taper-row" id="bh-taper-row">
+                      <div class="compact-field">
+                        <label for="input-bh-taper-l">Taper L (&deg;)</label>
+                        <input type="number" id="input-bh-taper-l" min="-25" max="45" step="0.5" value="0" />
+                      </div>
+                      <div class="compact-field">
+                        <label for="input-bh-taper-r">Taper R (&deg;)</label>
+                        <input type="number" id="input-bh-taper-r" min="-25" max="45" step="0.5" value="0" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="zones-list" id="zones-list"></div>
+                </div>
+              </div>
+
+              <div
+                class="editor-tabpanel"
+                id="tab-panel-facade"
+                role="tabpanel"
+                aria-labelledby="tab-btn-facade"
+                data-editor-tabpanel="facade"
+                hidden
+              >
+                <div class="field-group">
+                  <span class="group-label" id="tone-label">Daytime Facade Tone</span>
+                  <div class="tone-swatches" id="tone-swatches" role="group" aria-labelledby="tone-label"></div>
+                </div>
+                <div class="field-group custom-tone-group">
+                  <div class="field-row-header">
+                    <label for="input-custom-tone">Custom Facade Color</label>
+                    <span class="custom-tone-clamped-note" id="custom-tone-clamped-note" hidden>Auto-clamped</span>
+                  </div>
+                  <div class="custom-tone-row">
+                    <input
+                      type="color"
+                      id="input-custom-tone"
+                      class="custom-tone-picker"
+                      value="#cedde9"
+                      aria-label="Pick custom facade color (auto-clamped to architectural bounds)"
+                      data-tip-title="Custom Facade Color"
+                      data-tip-desc="Pick any hue. Saturation (<=48%) and lightness (16–92%) auto-clamp so floor lines and silhouettes stay realistic and readable."
+                    />
+                    <span class="custom-tone-hex" id="custom-tone-hex">#CEDDE9</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="editor-actions">
+                <button type="button" class="btn" id="btn-cut-building" data-tip-title="Cut Building" data-tip-shortcut="Ctrl+X" data-tip-desc="Move this tower to the internal clipboard so you can paste it elsewhere.">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></svg>
+                  <span>Cut</span>
+                </button>
+                <button type="button" class="btn" id="btn-copy-building" data-tip-title="Copy Building" data-tip-shortcut="Ctrl+C" data-tip-desc="Copy this tower's zones, bulkhead, and facade tone to the internal clipboard.">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  <span>Copy</span>
+                </button>
+                <button type="button" class="btn" id="btn-paste-building" disabled data-tip-title="Paste Building" data-tip-shortcut="Ctrl+V" data-tip-desc="Paste the tower currently stored in your internal clipboard.">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H9a1 1 0 0 0-1 1v2c0 .6.4 1 1 1h6c.6 0 1-.4 1-1V3c0-.6-.4-1-1-1Z"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2M16 4h2a2 2 0 0 1 2 2v2M11 14h10"/><path d="m17 10 4 4-4 4"/></svg>
+                  <span>Paste</span>
+                </button>
+                <button type="button" class="btn" id="btn-duplicate" data-tip-title="Duplicate Building" data-tip-desc="Clone this tower immediately beside it.">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="15" x2="15" y1="12" y2="18"/><line x1="12" x2="18" y1="15" y2="15"/><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  <span>Duplicate</span>
+                </button>
+                <button type="button" class="btn btn-danger" id="btn-remove" data-tip-title="Delete Building" data-tip-shortcut="Del" data-tip-desc="Delete this building from the skyline.">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                  <span>Delete</span>
+                </button>
+              </div>
+            </section>
+
+            <section class="empty-selection" id="empty-selection">
+              <p>Click any building on the canvas or in the Studio sidebar to edit its layer, width, facade tone, roof bulkhead, and floor zones.</p>
+            </section>
+          </div>
+        </aside>
+
+        <!-- Right-Click Context Menu -->
+        <div id="canvas-context-menu" class="context-menu" role="menu" hidden></div>
+      </main>
+    </div>
+
+    <dialog id="confirm-clear-dialog" class="confirm-dialog" aria-labelledby="clear-dialog-title">
+      <h2 id="clear-dialog-title">Clear all buildings?</h2>
+      <p id="clear-dialog-desc">This will remove all buildings currently on the canvas.</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="btn-cancel-clear">Cancel</button>
+        <button type="button" class="btn btn-danger" id="btn-confirm-clear">Clear All</button>
+      </div>
+    </dialog>
+
+    <dialog id="confirm-replace-dialog" class="confirm-dialog" aria-labelledby="replace-dialog-title">
+      <h2 id="replace-dialog-title">Replace current skyline?</h2>
+      <p id="replace-dialog-desc">You have added or customized buildings in this savefile. Continuing will replace them.</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="btn-cancel-replace">Cancel</button>
+        <button type="button" class="btn btn-danger" id="btn-confirm-replace">Replace Skyline</button>
+      </div>
+    </dialog>
+
+    <dialog id="delete-warn-dialog" class="nonblocking-dialog" aria-labelledby="delete-warn-title">
+      <h3 id="delete-warn-title">Delete edited building?</h3>
+      <p id="delete-warn-desc">This building has been edited. Delete it?</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-xs" id="btn-cancel-delete-warn">Cancel</button>
+        <button type="button" class="btn btn-xs btn-danger" id="btn-confirm-delete-warn">Delete</button>
+      </div>
+    </dialog>
+
+    <dialog id="shortcuts-dialog" class="confirm-dialog shortcuts-dialog" aria-labelledby="shortcuts-dialog-title">
+      <div class="settings-header">
+        <h2 id="shortcuts-dialog-title">Keyboard Shortcuts</h2>
+        <button type="button" class="btn btn-ghost btn-xs btn-panel-close" id="btn-close-shortcuts" aria-label="Close shortcuts">&times;</button>
+      </div>
+      <div class="shortcuts-body" id="shortcuts-body"></div>
+    </dialog>
+
+    <dialog id="command-palette-dialog" class="confirm-dialog palette-dialog" aria-labelledby="palette-dialog-title">
+      <div class="settings-header">
+        <h2 id="palette-dialog-title">Command Palette</h2>
+        <button type="button" class="btn btn-ghost btn-xs btn-panel-close" id="btn-close-palette" aria-label="Close command palette">&times;</button>
+      </div>
+      <input type="text" id="palette-input" class="palette-input" placeholder="Type a command or building name…" autocomplete="off" />
+      <ul class="palette-list" id="palette-list" role="list"></ul>
+    </dialog>
+
+    <dialog id="settings-dialog" class="confirm-dialog settings-dialog" aria-labelledby="settings-dialog-title">
+      <div class="settings-header">
+        <h2 id="settings-dialog-title">General Settings</h2>
+        <button type="button" class="btn btn-ghost btn-xs btn-panel-close" id="btn-close-settings" aria-label="Close settings">
+          &times;
+        </button>
+      </div>
+
+      <div class="settings-body">
+        <section class="settings-group" aria-label="Appearance settings">
+          <h3 class="settings-group-title">Appearance</h3>
+
+          <div class="settings-row">
+            <div class="settings-row-text">
+              <span class="settings-row-label" id="settings-theme-label">Theme</span>
+              <span class="settings-row-desc" id="settings-system-hint">System is currently light</span>
+            </div>
+            <div class="segmented-control" role="group" aria-labelledby="settings-theme-label" style="inline-size: 186px;">
+              <button type="button" class="seg-btn" data-theme-choice="system" aria-pressed="true">System</button>
+              <button type="button" class="seg-btn" data-theme-choice="light" aria-pressed="false">Light</button>
+              <button type="button" class="seg-btn" data-theme-choice="dark" aria-pressed="false">Dark</button>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-text">
+              <label for="settings-backdrop" class="settings-row-label">Canvas Backdrop</label>
+              <span class="settings-row-desc">Soft Slate Dusk keeps facades legible in dark mode</span>
+            </div>
+            <select id="settings-backdrop">
+              <option value="auto">Auto (Match Theme)</option>
+              <option value="dusk">Slate Dusk (Soft Dark)</option>
+              <option value="daylight">Daylight Sky</option>
+            </select>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-text">
+              <label for="settings-compass" class="settings-row-label">Compass Orientation</label>
+              <span class="settings-row-desc">East&ndash;West skyline axis for solar arc &amp; lighting</span>
+            </div>
+            <select id="settings-compass">
+              <option value="north">Facing North (W &larr; &rarr; E)</option>
+              <option value="south">Facing South (E &larr; &rarr; W)</option>
+            </select>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-text">
+              <label for="settings-layout" class="settings-row-label">Sidebar Layout</label>
+              <span class="settings-row-desc">Docked outside canvas or floating inside window</span>
+            </div>
+            <select id="settings-layout">
+              <option value="docked">Docked (Outside Canvas)</option>
+              <option value="floating">Floating (Inside Window)</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="settings-group" aria-label="Default zone settings">
+          <h3 class="settings-group-title">Zone Defaults</h3>
+
+          <div class="footprint-grid">
+            <div class="compact-field">
+              <label for="settings-default-occ-h">Occupied Floor Height (m)</label>
+              <input type="number" id="settings-default-occ-h" min="3.5" max="12" step="0.1" value="3.8" />
+            </div>
+            <div class="compact-field">
+              <label for="settings-default-mech-h">Mechanical Floor Height (m)</label>
+              <input type="number" id="settings-default-mech-h" min="3.5" max="50" step="0.5" value="5.5" />
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-text">
+              <label for="settings-default-mech-style" class="settings-row-label">Default Mechanical Style</label>
+              <span class="settings-row-desc">Used when no previous mechanical zone exists</span>
+            </div>
+            <select id="settings-default-mech-style">
+              <option value="barcode">Barcode (1 WTC / 30 HY)</option>
+              <option value="bar">Centered Bar (ICC / Lotte)</option>
+              <option value="louver">Full Louver Band</option>
+            </select>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-text">
+              <label for="settings-zone-position-mode" class="settings-row-label">Zone Positioning Controls</label>
+              <span class="settings-row-desc">Choose horizontal setback inputs in Floor Zones</span>
+            </div>
+            <select id="settings-zone-position-mode">
+              <option value="align">Align (L / C / R + %)</option>
+              <option value="offset">Left / Right Offset (m)</option>
+              <option value="both">Both (Align + Offsets)</option>
+            </select>
+          </div>
+
+          <label class="zone-divider-toggle" for="settings-inherit-zone">
+            <input type="checkbox" id="settings-inherit-zone" checked />
+            <span>Inherit last edited/added zone (building-first, then global)</span>
+          </label>
+        </section>
+
+        <section class="settings-group" aria-label="Accessibility options">
+          <h3 class="settings-group-title">Accessibility</h3>
+
+          <label class="zone-divider-toggle" for="settings-high-contrast">
+            <input type="checkbox" id="settings-high-contrast" />
+            <span>High Contrast mode (overrides subtle facade tones with crisp outlines)</span>
+          </label>
+
+          <label class="zone-divider-toggle" for="settings-focus-mode" hidden>
+            <input type="checkbox" id="settings-focus-mode" />
+            <span>Focus Mode (temporarily disabled)</span>
+          </label>
+        </section>
+
+        <section class="settings-group" aria-label="Experimental options">
+          <h3 class="settings-group-title">Experimental</h3>
+
+          <label class="zone-divider-toggle" for="settings-crisp-floors">
+            <input type="checkbox" id="settings-crisp-floors" />
+            <span>High-contrast drafting floor lines</span>
+          </label>
+
+          <label class="zone-divider-toggle" for="settings-hover-callouts">
+            <input type="checkbox" id="settings-hover-callouts" />
+            <span>Full elevation callout on building hover</span>
+          </label>
+
+          <label class="zone-divider-toggle" for="settings-show-fps">
+            <input type="checkbox" id="settings-show-fps" />
+            <span>Show live FPS &amp; render performance counter</span>
+          </label>
+
+          <div class="settings-row">
+            <div class="settings-row-text">
+              <span class="settings-row-label">Pro Ribbon Interface</span>
+              <span class="settings-row-desc">CAD-style grouped Ribbon menu with rich tooltips &amp; help bar</span>
+            </div>
+            <a href="./ribbon.html" class="btn btn-xs">Open Ribbon Build &rarr;</a>
+          </div>
+        </section>
+      </div>
+
+      <div class="settings-footer">
+        <div class="settings-footer-links">
+          <div class="settings-footer-group">
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-settings-about">
+              <span data-icon="info" data-icon-size="13"></span>
+              <span>About</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-settings-shortcuts">
+              <span data-icon="keyboard" data-icon-size="13"></span>
+              <span>Shortcuts</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-settings-tour">
+              <span data-icon="help-circle" data-icon-size="13"></span>
+              <span>Help / Tour</span>
+            </button>
+          </div>
+        </div>
+        <div class="settings-footer-actions">
+          <div class="settings-footer-group">
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-history">
+              <span data-icon="trash-2" data-icon-size="13"></span>
+              <span>Clear History</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-reset-prefs">
+              <span data-icon="rotate-ccw" data-icon-size="13"></span>
+              <span>Reset UI Prefs</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-xs btn-danger-quiet" id="btn-factory-reset">
+              <span data-icon="x-circle" data-icon-size="13"></span>
+              <span>Reset All&hellip;</span>
+            </button>
+          </div>
+          <button type="button" class="btn btn-primary btn-xs" id="btn-done-settings">
+            <span>Done</span>
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- View & Windows Dropdown Menu (Classic UI) -->
+    <div id="view-menu-dropdown" class="view-menu-dropdown" role="menu" hidden>
+      <div class="view-menu-section">Windows</div>
+      <div class="view-menu-row">
+        <span class="view-menu-row-title"><span data-icon="panel-left" data-icon-size="13"></span><span>Buildings &amp; Files</span></span>
+        <div class="view-menu-row-actions">
+          <button type="button" class="btn btn-ghost btn-2xs" id="vm-sidebar-toggle">Hide</button>
+          <button type="button" class="btn btn-ghost btn-2xs" id="vm-sidebar-mode">Float</button>
+        </div>
+      </div>
+      <div class="view-menu-row">
+        <span class="view-menu-row-title"><span data-icon="panel-right" data-icon-size="13"></span><span>Building Editor</span></span>
+        <div class="view-menu-row-actions">
+          <button type="button" class="btn btn-ghost btn-2xs" id="vm-editor-toggle">Show</button>
+          <button type="button" class="btn btn-ghost btn-2xs" id="vm-editor-mode">Float</button>
+        </div>
+      </div>
+      <div class="ctx-divider"></div>
+      <button type="button" class="ctx-item" id="vm-open-files"><span data-icon="layers" data-icon-size="13"></span><span>Open Files / Savefiles</span></button>
+      <button type="button" class="ctx-item" id="vm-reset-windows"><span data-icon="rotate-ccw" data-icon-size="13"></span><span>Reset Window Layout</span></button>
+      <button type="button" class="ctx-item" id="vm-toggle-fps"><span data-icon="activity" data-icon-size="13"></span><span id="vm-toggle-fps-label">Show FPS Counter</span></button>
+      <div class="ctx-divider"></div>
+      <div class="view-menu-section">Drafting</div>
+      <button type="button" class="ctx-item" id="vm-toggle-measure" aria-pressed="false"><span data-icon="ruler" data-icon-size="13"></span><span>Tape Measure (M)</span></button>
+      <button type="button" class="ctx-item" id="vm-toggle-trace" aria-pressed="false"><span data-icon="image" data-icon-size="13"></span><span>Reference Underlay&hellip;</span></button>
+      <div class="ctx-divider"></div>
+      <button type="button" class="ctx-item" id="vm-start-tour"><span data-icon="help-circle" data-icon-size="13"></span><span>Start Interactive Quick Tour</span></button>
+    </div>
+
+    <!-- Floating Reference Image Underlay (Trace Mode) -->
+    <section id="trace-underlay-panel" class="trace-panel" aria-label="Reference image underlay controls" hidden>
+      <div class="trace-panel-head">
+        <h3 class="trace-panel-title"><span data-icon="image" data-icon-size="14"></span><span>Reference Underlay (Trace)</span></h3>
+        <button type="button" class="btn btn-ghost btn-2xs" id="btn-trace-close" aria-label="Close trace underlay panel">&times;</button>
+      </div>
+      <div class="trace-panel-actions">
+        <button type="button" class="btn btn-xs" id="btn-trace-upload">Load Image&hellip;</button>
+        <input type="file" id="input-trace-file" accept="image/*" hidden />
+        <label class="zone-divider-toggle" for="input-trace-visible">
+          <input type="checkbox" id="input-trace-visible" checked />
+          <span>Visible</span>
+        </label>
+        <button type="button" class="btn btn-ghost btn-2xs btn-danger-quiet" id="btn-trace-clear">Clear</button>
+      </div>
+      <div class="field-row-header">
+        <label for="input-trace-opacity">Opacity</label>
+        <span class="meta-caption" id="trace-opacity-val">35%</span>
+      </div>
+      <input type="range" id="input-trace-opacity" min="10" max="90" step="5" value="35" />
+      <div class="trace-panel-grid">
+        <div class="compact-field">
+          <label for="input-trace-height">Height (m)</label>
+          <input type="number" id="input-trace-height" min="10" max="1500" step="5" value="250" />
+        </div>
+        <div class="compact-field">
+          <label for="input-trace-x">Offset X (m)</label>
+          <input type="number" id="input-trace-x" min="-2000" max="12000" step="2" value="0" />
+        </div>
+        <div class="compact-field">
+          <label for="input-trace-y">Offset Y (m)</label>
+          <input type="number" id="input-trace-y" min="-500" max="1000" step="2" value="0" />
+        </div>
+      </div>
+    </section>
+
+    <!-- First-Time Hide Window Reminder Toast -->
+    <div id="hide-reminder-toast" class="hide-reminder-toast" role="status" hidden>
+      <span>Window hidden &mdash; reopen or dock/float windows anytime from <strong>View</strong>.</span>
+      <button type="button" class="btn btn-ghost btn-2xs" id="btn-dismiss-hide-toast" aria-label="Dismiss reminder">&times;</button>
+    </div>
+
+    <dialog id="changelog-dialog" class="confirm-dialog changelog-dialog" aria-labelledby="changelog-dialog-title">
+      <div class="changelog-head">
+        <h2 id="changelog-dialog-title">About Skyline Studio</h2>
+        <span class="badge badge-version">v0.8.1</span>
+      </div>
+      <div class="about-meta-card">
+        <div class="about-meta-row">
+          <span class="about-meta-desc">1:1 Metric Architectural Elevation Studio</span>
+          <span class="about-meta-copy" id="about-copyright">&copy; SeniorTrend 2026</span>
+        </div>
+        <div class="about-meta-row">
+          <span class="about-meta-license-label">License: Proprietary (All Rights Reserved)</span>
+          <button type="button" class="about-license-link" id="btn-open-license">View License&hellip;</button>
+        </div>
+      </div>
+      <h3 class="about-changelog-heading">Changelog</h3>
+      <div class="changelog-scroll"></div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-primary" id="btn-close-changelog">Close</button>
+      </div>
+    </dialog>
+
+    <dialog id="license-dialog" class="confirm-dialog license-dialog" aria-labelledby="license-dialog-title">
+      <div class="settings-header">
+        <h2 id="license-dialog-title">Skyline Studio License</h2>
+        <button type="button" class="btn btn-ghost btn-xs btn-panel-close" id="btn-close-license-x" aria-label="Close license">&times;</button>
+      </div>
+      <p class="license-hint">Full license text (select, cut, copy, or paste freely):</p>
+      <textarea id="license-text-box" class="license-textarea" rows="13" spellcheck="false" aria-label="Skyline Studio license text"></textarea>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="btn-copy-license">Copy</button>
+        <button type="button" class="btn btn-primary" id="btn-close-license">Close</button>
+      </div>
+    </dialog>
+
+    <div id="status-live" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>

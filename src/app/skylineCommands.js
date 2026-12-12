@@ -1,0 +1,263 @@
+// Headless application use-case / command layer (zero DOM or Canvas dependencies).
+// Centralizes building CRUD, zone inheritance memory, name rerolling, and seeded randomization
+// so Classic UI, Pro Ribbon UI, context menus, and Node unit tests share one business-logic API.
+
+import { LIMITS } from '../constants.js';
+import { clamp, generateRandomSeedString, roundTo } from '../math.js';
+import {
+  createDefaultZonesForTarget,
+  extractZoneTemplate,
+  resolveInheritedZoneSpec,
+} from '../buildingSchema.js';
+import { generateRandomSkyline } from '../skylineGenerator.js';
+import { generateBuildingName } from '../nameBank.js';
+
+export function createSkylineCommands({ store, uiPrefs }) {
+  const lastZoneByBuilding = Object.create(null);
+  const lastCreatedZoneByBuilding = Object.create(null);
+  let clipboard = null; // { mode: 'copy' | 'cut', snapshot, pasteCount }
+
+  function snapshotBuildingForClipboard(src) {
+    return {
+      name: src.name,
+      x: src.x,
+      width: src.width,
+      layer: src.layer,
+      tone: src.tone,
+      showZoneDividers: src.showZoneDividers,
+      taperGroups: (src.taperGroups || []).map((g) => ({ ...g })),
+      zones: src.zones.map((z) => ({ ...z })),
+      bulkhead: { ...src.bulkhead },
+    };
+  }
+
+  function copyBuilding(id) {
+    const src = store.getById(id);
+    if (!src) return { ok: false, reason: 'not_found', building: null };
+    clipboard = {
+      mode: 'copy',
+      snapshot: snapshotBuildingForClipboard(src),
+      pasteCount: 0,
+    };
+    return { ok: true, building: src };
+  }
+
+  function cutBuilding(id) {
+    const src = store.getById(id);
+    if (!src) return { ok: false, reason: 'not_found', removed: null };
+    clipboard = {
+      mode: 'cut',
+      snapshot: snapshotBuildingForClipboard(src),
+      pasteCount: 0,
+    };
+    store.remove(id);
+    delete lastZoneByBuilding[id];
+    delete lastCreatedZoneByBuilding[id];
+    return { ok: true, removed: src };
+  }
+
+  function pasteBuilding({ worldX = null, rng = Math.random } = {}) {
+    if (!clipboard?.snapshot) return { ok: false, reason: 'empty', building: null };
+    if (store.getAll().length >= LIMITS.MAX_BUILDINGS_PER_SAVE) {
+      return { ok: false, reason: 'cap_reached', building: null };
+    }
+    const snap = clipboard.snapshot;
+    const existingNames = new Set(store.getAll().map((b) => b.name));
+    const name = existingNames.has(snap.name)
+      ? generateBuildingName({ existingNames, rng })
+      : snap.name;
+
+    let targetX;
+    if (worldX !== null && Number.isFinite(Number(worldX))) {
+      targetX = roundTo(Number(worldX) - snap.width / 2, 0);
+    } else if (clipboard.mode === 'cut' && clipboard.pasteCount === 0) {
+      targetX = snap.x;
+    } else {
+      targetX = roundTo(snap.x + (snap.width + 16) * (clipboard.pasteCount + 1), 1);
+    }
+
+    const pasted = store.add(
+      {
+        name,
+        x: targetX,
+        width: snap.width,
+        layer: snap.layer,
+        tone: snap.tone,
+        showZoneDividers: snap.showZoneDividers,
+        taperGroups: (snap.taperGroups || []).map((g) => ({ ...g })),
+        zones: snap.zones.map((z) => ({ ...z })),
+        bulkhead: { ...snap.bulkhead },
+      },
+      rng
+    );
+    if (!pasted) return { ok: false, reason: 'cap_reached', building: null };
+    clipboard.pasteCount += 1;
+    return { ok: true, building: pasted };
+  }
+
+  function getClipboard() {
+    return clipboard ? { mode: clipboard.mode, name: clipboard.snapshot.name } : null;
+  }
+
+  function hasClipboard() {
+    return Boolean(clipboard?.snapshot);
+  }
+
+  function clearClipboard() {
+    clipboard = null;
+  }
+
+  function rememberZoneTemplate(buildingId, zone) {
+    if (!zone || (zone.kind !== 'occupied' && zone.kind !== 'mechanical')) return null;
+    const tpl = extractZoneTemplate(zone);
+    if (!tpl) return null;
+    if (!lastZoneByBuilding[buildingId]) lastZoneByBuilding[buildingId] = {};
+    lastZoneByBuilding[buildingId][zone.kind] = tpl;
+    uiPrefs?.update({ lastZoneGlobal: { [zone.kind]: tpl } });
+    return tpl;
+  }
+
+  function clearZoneMemory() {
+    for (const k of Object.keys(lastZoneByBuilding)) {
+      delete lastZoneByBuilding[k];
+    }
+    for (const k of Object.keys(lastCreatedZoneByBuilding)) {
+      delete lastCreatedZoneByBuilding[k];
+    }
+  }
+
+  function addInheritedZone(buildingId, kind) {
+    const building = store.getById(buildingId);
+    if (!building) return null;
+    const prefs = uiPrefs?.get?.() || {};
+    const spec = resolveInheritedZoneSpec({
+      building,
+      kind,
+      lastZoneByBuilding,
+      lastZoneGlobal: prefs.lastZoneGlobal,
+      lastCreatedZone: lastCreatedZoneByBuilding[buildingId] || null,
+      defaults: prefs.defaults,
+    });
+    const updated = store.addZone(buildingId, spec);
+    if (!updated) return null;
+    const added = updated?.zones?.[updated.zones.length - 1] || null;
+    if (added) {
+      rememberZoneTemplate(buildingId, added);
+      lastCreatedZoneByBuilding[buildingId] = {
+        width: added.width,
+        offsetRatio: added.offsetRatio,
+      };
+    }
+    return {
+      building: updated,
+      zone: added,
+      widthCapped: Boolean(spec._widthCapped),
+      capWidth: spec._capWidth ?? null,
+    };
+  }
+
+  function addRandomBuilding(worldX = null, rng = Math.random) {
+    if (store.getAll().length >= LIMITS.MAX_BUILDINGS_PER_SAVE) {
+      return { ok: false, reason: 'cap_reached', building: null };
+    }
+    const targetHeight = roundTo(70 + rng() * 230, 0);
+    const width = roundTo(32 + rng() * 30, 0);
+    const floorHeight = roundTo(
+      LIMITS.DEFAULT_MIN_FLOOR_HEIGHT +
+        rng() * (LIMITS.DEFAULT_MAX_FLOOR_HEIGHT - LIMITS.DEFAULT_MIN_FLOOR_HEIGHT),
+      1
+    );
+    const lobbyHeight = roundTo(
+      clamp(floorHeight + 2.0 + rng() * 3.0, floorHeight + 1.0, 12.0),
+      1
+    );
+
+    const created = store.add(
+      {
+        x: worldX !== null ? roundTo(worldX - width / 2, 0) : undefined,
+        width,
+        zones: createDefaultZonesForTarget({ targetHeight, floorHeight, lobbyHeight }),
+      },
+      rng
+    );
+    if (!created) return { ok: false, reason: 'cap_reached', building: null };
+    return { ok: true, building: created };
+  }
+
+  function duplicateBuilding(id, rng = Math.random) {
+    const src = store.getById(id);
+    if (!src) return { ok: false, reason: 'not_found', building: null };
+    const existingNames = new Set(store.getAll().map((b) => b.name));
+    const copy = store.add(
+      {
+        name: generateBuildingName({ existingNames, rng }),
+        x: roundTo(src.x + src.width + 16, 1),
+        width: src.width,
+        layer: src.layer,
+        tone: src.tone,
+        showZoneDividers: src.showZoneDividers,
+        taperGroups: (src.taperGroups || []).map((g) => ({ ...g })),
+        zones: src.zones.map((z) => ({ ...z })),
+        bulkhead: { ...src.bulkhead },
+      },
+      rng
+    );
+    if (!copy) return { ok: false, reason: 'cap_reached', building: null };
+    return { ok: true, building: copy };
+  }
+
+  function removeBuilding(id) {
+    if (!id) return { ok: false, removed: null };
+    const target = store.getById(id);
+    if (!target) return { ok: false, removed: null };
+    store.remove(id);
+    delete lastZoneByBuilding[id];
+    delete lastCreatedZoneByBuilding[id];
+    return { ok: true, removed: target };
+  }
+
+  function rerollBuildingName(id, rng = Math.random) {
+    const target = store.getById(id);
+    if (!target) return null;
+    const existingNames = new Set(store.getAll().map((b) => b.name));
+    const nextName = generateBuildingName({ existingNames, rng });
+    return store.update(id, { name: nextName });
+  }
+
+  function randomizeSkyline(config, { useFreshSeed = false, rng = Math.random } = {}) {
+    const nextConfig = {
+      ...config,
+      seed: useFreshSeed ? generateRandomSeedString(rng) : config.seed,
+    };
+    const buildings = generateRandomSkyline({
+      count: nextConfig.count,
+      minHeight: nextConfig.minHeight,
+      maxHeight: nextConfig.maxHeight,
+      distribution: nextConfig.distribution,
+      mean: nextConfig.mean,
+      stdDev: nextConfig.stdDev,
+      includeBackgroundLayer: nextConfig.includeBackgroundLayer,
+      seed: nextConfig.seed,
+    });
+    store.replaceAll(buildings);
+    clearZoneMemory();
+    return { buildings, config: nextConfig };
+  }
+
+  return {
+    rememberZoneTemplate,
+    clearZoneMemory,
+    addInheritedZone,
+    addRandomBuilding,
+    duplicateBuilding,
+    removeBuilding,
+    rerollBuildingName,
+    randomizeSkyline,
+    copyBuilding,
+    cutBuilding,
+    pasteBuilding,
+    getClipboard,
+    hasClipboard,
+    clearClipboard,
+  };
+}

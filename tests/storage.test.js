@@ -1,0 +1,106 @@
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { generateRandomSkyline } from '../src/model.js';
+import {
+  createWorkspaceStorage,
+  exportSavefileToJson,
+  exportSavefileToXml,
+  exportSelectedSavesToZipBytes,
+  exportWorkspaceToZipBytes,
+} from '../src/storage.js';
+import { createMockStorage } from './helpers/mockStorage.js';
+
+describe('workspace storage & exports', () => {
+  test('multi-savefile lifecycle, autosave default, and default-save promotion', () => {
+    const mockStorage = createMockStorage();
+
+    const ws1 = createWorkspaceStorage(mockStorage);
+    assert.equal(ws1.getWorkspace().autosave, true, 'autosave must be enabled by default');
+    assert.equal(ws1.getWorkspace().saves.length, 1);
+
+    const second = ws1.createSave({
+      name: 'Night Study & Towers',
+      buildings: generateRandomSkyline({ count: 6, seed: '123456789' }),
+    });
+    assert.equal(ws1.getWorkspace().activeSaveId, second.id);
+    assert.equal(ws1.getWorkspace().defaultSaveId, second.id);
+
+    const wsReloaded = createWorkspaceStorage(mockStorage);
+    assert.equal(wsReloaded.getActiveSave().id, second.id);
+    assert.equal(wsReloaded.getActiveSave().name, 'Night Study & Towers');
+    assert.equal(wsReloaded.getActiveSave().buildings.length, 6);
+  });
+
+  test('JSON round-trip, XML escaping, and PKZIP workspace export', () => {
+    const mockStorage = createMockStorage();
+    const ws = createWorkspaceStorage(mockStorage);
+    ws.createSave({
+      name: 'Night Study & Towers',
+      buildings: generateRandomSkyline({ count: 6, seed: '123456789' }),
+    });
+
+    const json = exportSavefileToJson(ws.getActiveSave());
+    const parsedJson = JSON.parse(json);
+    assert.equal(parsedJson.format, 'skyline-canvas-save');
+    assert.equal(parsedJson.buildings.length, 6);
+
+    const imported = ws.importSaveFromJsonText(json);
+    assert.equal(imported.buildings.length, 6);
+
+    const xml = exportSavefileToXml(ws.getActiveSave());
+    assert.ok(xml.startsWith('<?xml version="1.0"'));
+    assert.ok(xml.includes('Night Study &amp; Towers'));
+    assert.ok(xml.includes('distribution="normal"'));
+
+    const zipBytes = exportWorkspaceToZipBytes(ws.getWorkspace());
+    const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
+    assert.equal(view.getUint32(0, true), 0x04034b50, 'ZIP must start with PK\\x03\\x04');
+    assert.equal(
+      view.getUint32(zipBytes.length - 22, true),
+      0x06054b50,
+      'ZIP must end with EOCD signature'
+    );
+    const zipText = new TextDecoder().decode(zipBytes);
+    assert.ok(zipText.includes('workspace.json'));
+    assert.ok(zipText.includes('saves/default-skyline.json'));
+    assert.ok(zipText.includes('saves/night-study-towers.xml'));
+  });
+
+  test('factory resetAll() restores a single Default Skyline savefile', () => {
+    const mockStorage = createMockStorage();
+    const ws = createWorkspaceStorage(mockStorage);
+    ws.createSave({ name: 'Temp Study', buildings: [] });
+    assert.equal(ws.getWorkspace().saves.length, 2);
+
+    ws.resetAll();
+    assert.equal(ws.getWorkspace().saves.length, 1);
+    assert.equal(ws.getActiveSave().name, 'Default Skyline');
+  });
+
+  test('manual savefile reordering, batch delete (with fallback), and selective ZIP export', () => {
+    const mockStorage = createMockStorage();
+    const ws = createWorkspaceStorage(mockStorage);
+    const s2 = ws.createSave({ name: 'Alpha Tower', buildings: [] });
+    const s3 = ws.createSave({ name: 'Beta District', buildings: [] });
+    const idsBefore = ws.getWorkspace().saves.map((s) => s.id);
+    assert.equal(idsBefore.length, 3);
+
+    // Reorder s3 to index 0
+    assert.equal(ws.reorderSave(s3.id, 0), true);
+    assert.equal(ws.getWorkspace().saves[0].id, s3.id);
+
+    // Selective ZIP export containing only s2 and s3
+    const selZip = exportSelectedSavesToZipBytes(ws.getWorkspace(), [s2.id, s3.id]);
+    const zipText = new TextDecoder().decode(selZip);
+    assert.ok(zipText.includes('saves/alpha-tower.json'));
+    assert.ok(zipText.includes('saves/beta-district.json'));
+    assert.ok(!zipText.includes('saves/default-skyline.json'));
+
+    // Batch delete all saves still preserves a fallback Default Skyline savefile
+    const allIds = ws.getWorkspace().saves.map((s) => s.id);
+    ws.deleteSaves(allIds);
+    assert.equal(ws.getWorkspace().saves.length, 1);
+    assert.equal(ws.getActiveSave().name, 'Default Skyline');
+  });
+});

@@ -1,0 +1,19 @@
+{
+  "name": "skyline-studio",
+  "version": "0.8.1",
+  "private": true,
+  "type": "module",
+  "description": "Skyline Studio — 1:1 metric architectural skyline editor (up to 1 km) with multi-zone towers, mechanical floors, dark mode, seeded generation, and browser savefiles.",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.js",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "globals": "^17.15.0",
+    "typescript-eslint": "^8.75.0"
+  }
+}

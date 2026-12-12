@@ -1,0 +1,808 @@
+/* Skyline Studio — Experimental Pro Ribbon Interface (CAD / Revit-inspired) */
+@import url("./styles.css");
+
+.ribbon-shell {
+  display: grid;
+  grid-template-rows: auto 1fr 28px;
+  inline-size: 100%;
+  max-inline-size: 100dvw;
+  block-size: 100dvh;
+  overflow: hidden;
+  background: var(--bg-canvas);
+}
+
+/* ==========================================================================
+   1. Quick Access Titlebar (32px)
+   ========================================================================== */
+
+.ribbon-chrome {
+  position: relative;
+  z-index: 30;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}
+
+.ribbon-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  block-size: 32px;
+  padding: 0 10px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
+.ribbon-qat-left,
+.ribbon-qat-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.ribbon-brand {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.ribbon-exp-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font: 600 0.65rem/1.3 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.ribbon-save-name {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-inline-size: 180px;
+}
+
+.ribbon-qat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  block-size: 22px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 0.71rem/1 var(--font-sans);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ribbon-qat-btn:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+/* ==========================================================================
+   2. Ribbon Tab Strip (30px)
+   ========================================================================== */
+
+.ribbon-tabbar {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 8px;
+  block-size: 30px;
+  padding: 0 10px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
+.ribbon-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ribbon-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.ribbon-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 0.76rem/1 var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.ribbon-tab:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.ribbon-tab[aria-selected="true"] {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--ink);
+  font-weight: 600;
+  margin-bottom: -1px;
+  padding-bottom: 1px;
+}
+
+.ribbon-tab-file {
+  background: var(--ink-strong);
+  color: var(--ink-on-strong);
+  font-weight: 600;
+  border-color: var(--ink-strong);
+  margin-inline-end: 4px;
+}
+
+.ribbon-tab-file:hover,
+.ribbon-tab-file[aria-expanded="true"] {
+  background: var(--ink-hover);
+  color: var(--ink-on-strong);
+}
+
+.ribbon-tab-contextual {
+  color: var(--accent);
+}
+
+.ribbon-tab-contextual.has-selection::before {
+  content: "";
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.ribbon-tabbar-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ==========================================================================
+   3. Ribbon Command Band (84px) & Grouped Panels
+   ========================================================================== */
+
+.ribbon-band {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 86px;
+  padding: 5px 8px 3px;
+  background: var(--surface);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.rbtn-sm svg {
+  flex: 0 0 auto;
+  opacity: 0.85;
+}
+
+.ribbon-chrome.is-collapsed .ribbon-band {
+  display: none;
+}
+
+.ribbon-pane {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  flex: 0 0 auto;
+}
+
+.ribbon-group {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0 10px;
+  border-right: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+
+.ribbon-group:first-child {
+  padding-left: 4px;
+}
+
+.ribbon-group:last-child {
+  border-right: 0;
+}
+
+.ribbon-group-body {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 auto;
+}
+
+.ribbon-group-label {
+  text-align: center;
+  font-size: 0.64rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0.03em;
+  padding-top: 3px;
+  user-select: none;
+  white-space: nowrap;
+}
+
+/* Large Icon-Over-Label Pro Ribbon Button */
+.rbtn-lg {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-inline-size: 58px;
+  block-size: 58px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text);
+  font: 500 0.7rem/1.15 var(--font-sans);
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  transition: background-color 100ms ease, border-color 100ms ease;
+}
+
+.rbtn-lg:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border);
+}
+
+.rbtn-lg:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.rbtn-lg.rbtn-primary {
+  background: var(--ink-strong);
+  border-color: var(--ink-strong);
+  color: var(--ink-on-strong);
+}
+
+.rbtn-lg.rbtn-primary:hover:not(:disabled) {
+  background: var(--ink-hover);
+  border-color: var(--ink-hover);
+}
+
+.rbtn-lg svg {
+  flex: 0 0 auto;
+}
+
+/* Stacked 2-row or 3-row Compact Command Column */
+.ribbon-stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.rbtn-sm {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  block-size: 24px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text);
+  font: 500 0.72rem/1 var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  text-align: left;
+  transition: background-color 90ms ease, border-color 90ms ease;
+}
+
+.rbtn-sm:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border);
+}
+
+.rbtn-sm:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.rbtn-sm[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.rbtn-sm.rbtn-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: transparent;
+  color: var(--danger);
+}
+
+/* Inline Ribbon Form Controls */
+.ribbon-field {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.71rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.ribbon-field input[type="number"],
+.ribbon-field input[type="text"],
+.ribbon-field select {
+  block-size: 24px;
+  font-size: 0.72rem;
+  padding: 0 5px;
+}
+
+.ribbon-field input[type="number"] {
+  inline-size: 58px;
+}
+
+.ribbon-field input[type="text"] {
+  inline-size: 102px;
+}
+
+.ribbon-swatches {
+  display: grid;
+  grid-template-columns: repeat(9, 18px);
+  gap: 4px;
+}
+
+.ribbon-swatches .tone-swatch {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.ribbon-help-cards {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ribbon-help-card {
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface-subtle);
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
+  max-inline-size: 220px;
+}
+
+.ribbon-help-card strong {
+  display: block;
+  color: var(--ink);
+  font-size: 0.71rem;
+  margin-bottom: 1px;
+}
+
+/* ==========================================================================
+   4. Always-Visible Bottom Help & Status Bar (28px)
+   ========================================================================== */
+
+.status-help-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  block-size: 28px;
+  padding: 0 10px;
+  background: var(--surface-subtle);
+  border-top: 1px solid var(--border);
+  font-size: 0.71rem;
+  color: var(--text-secondary);
+  overflow: hidden;
+}
+
+.status-help-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.status-help-badge {
+  display: inline-block;
+  max-inline-size: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--surface-active);
+  color: var(--ink);
+  font: 600 0.64rem/1.2 var(--font-mono);
+  text-transform: uppercase;
+  flex: 0 1 auto;
+}
+
+.status-help-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-help-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.69rem;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+   5. Pro Rich Hover Tooltip (AutoCAD / Revit SuperTip)
+   ========================================================================== */
+
+.rich-tooltip {
+  position: fixed;
+  z-index: 90;
+  max-inline-size: 270px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-menu);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-menu);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rich-tooltip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rich-tooltip-title {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.rich-tooltip-kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--surface-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  color: var(--text-secondary);
+}
+
+.rich-tooltip-desc {
+  margin: 0;
+  font-size: 0.71rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.rich-tooltip-tip {
+  margin: 2px 0 0;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+  font-size: 0.67rem;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+   6. Start-Menu-Style File Backstage Panel (Ribbon Only)
+   ========================================================================== */
+
+.file-start-menu {
+  position: fixed;
+  inset-block-start: 62px;
+  inset-inline-start: 10px;
+  z-index: 80;
+  inline-size: min(560px, calc(100dvw - 20px));
+  max-block-size: min(520px, calc(100dvh - 104px));
+  display: grid;
+  grid-template-columns: 196px 1fr;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+  overflow: hidden;
+}
+
+.file-start-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 8px;
+  background: var(--surface-subtle);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+.file-start-nav-label {
+  padding: 6px 8px 3px;
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.file-start-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 29px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text);
+  font: 500 0.75rem/1 var(--font-sans);
+  cursor: pointer;
+  text-align: left;
+}
+
+.file-start-btn:hover {
+  background: var(--surface-hover);
+}
+
+.file-start-btn.is-primary {
+  background: var(--ink-strong);
+  color: var(--ink-on-strong);
+  font-weight: 600;
+}
+
+.file-start-btn.is-primary:hover {
+  background: var(--ink-hover);
+}
+
+.file-start-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ribbon-qat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.file-start-divider {
+  block-size: 1px;
+  margin: 5px 4px;
+  background: var(--border);
+}
+
+.file-start-main {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.file-start-main .savefiles-section {
+  border-bottom: 0;
+  background: var(--surface);
+  flex: 1 1 auto;
+}
+
+.file-start-main .saves-list {
+  max-block-size: 240px;
+}
+
+/* Keep Ribbon workspace clean on narrow/mobile screens */
+@media (max-width: 720px) {
+  .ribbon-save-name,
+  .ribbon-exp-tag,
+  .status-help-right .hide-mobile {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   v0.7.10 Ribbon Textbox Alignment & Standardized Icon+Label Controls
+   ========================================================================== */
+
+.ribbon-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+}
+
+.ribbon-field label {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.ribbon-field input[type="text"],
+.ribbon-field input[type="number"],
+.ribbon-field select {
+  height: 24px;
+  line-height: 22px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  vertical-align: middle;
+}
+
+.rbtn-sm {
+  justify-content: flex-start;
+  min-height: 24px;
+  gap: 5px;
+}
+
+/* ==========================================================================
+   v0.7.10.1 Ribbon Field Grid Alignment (Uniform Left-Edge Input Columns)
+   ========================================================================== */
+
+.ribbon-stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+
+.ribbon-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-block-size: 24px;
+  inline-size: 100%;
+}
+
+.ribbon-field > label,
+.ribbon-field > span:first-child {
+  flex: 0 0 auto;
+  min-inline-size: 46px;
+  text-align: left;
+}
+
+.ribbon-field input[type="text"],
+.ribbon-field input[type="number"],
+.ribbon-field select {
+  block-size: 24px;
+  line-height: 22px;
+  padding: 0 6px;
+  margin: 0;
+  box-sizing: border-box;
+  vertical-align: middle;
+}
+
+/* ==========================================================================
+   v0.7.10.2 Integrated Ribbon Header & Massing Width/X Exact Column Grid
+   ========================================================================== */
+
+.ribbon-brand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.ribbon-brand-sub {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.ribbon-massing-stack .ribbon-field {
+  display: grid;
+  grid-template-columns: 44px 98px;
+  align-items: center;
+  gap: 6px;
+}
+
+.ribbon-stepper {
+  display: grid;
+  grid-template-columns: 20px 1fr 20px;
+  align-items: center;
+  gap: 2px;
+  inline-size: 98px;
+}
+
+.ribbon-stepper .btn-2xs {
+  inline-size: 20px;
+  block-size: 24px;
+  padding: 0;
+  min-inline-size: 20px;
+}
+
+.ribbon-stepper input[type="number"] {
+  inline-size: 100%;
+  min-inline-size: 0;
+  text-align: center;
+}
+
+.ribbon-massing-stack .ribbon-field-control {
+  inline-size: 98px;
+  box-sizing: border-box;
+}
+
+/* ==========================================================================
+   v0.8.1 Ribbon Generate Parameters Symmetric 3x2 Grid
+   ========================================================================== */
+
+.ribbon-params-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(136px, auto));
+  grid-template-rows: repeat(2, 26px);
+  grid-auto-flow: column;
+  column-gap: 12px;
+  row-gap: 4px;
+  align-items: center;
+}
+
+.ribbon-params-grid .ribbon-field {
+  display: grid;
+  grid-template-columns: 62px 92px;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 24px;
+}
+
+.ribbon-params-grid .ribbon-field > span:first-child {
+  min-inline-size: 62px;
+}
+
+.ribbon-params-grid .ribbon-field input,
+.ribbon-params-grid .ribbon-field select {
+  inline-size: 92px;
+  min-inline-size: 0;
+}
+
+.ribbon-params-grid .rbtn-sm {
+  inline-size: 100%;
+  justify-content: center;
+}

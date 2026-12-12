@@ -1,0 +1,63 @@
+import js from '@eslint/js';
+import globals from 'globals';
+import sonarjs from 'eslint-plugin-sonarjs';
+import tseslint from 'typescript-eslint';
+
+export default [
+  {
+    ignores: ['node_modules/**', 'dist/**', 'coverage/**'],
+  },
+  js.configs.recommended,
+  sonarjs.configs.recommended,
+  ...tseslint.configs.recommended.map((cfg) => ({
+    ...cfg,
+    files: ['**/*.ts', '**/*.mts'],
+  })),
+  {
+    files: ['src/**/*.js', 'src/**/*.ts'],
+    languageOptions: {
+      ecmaVersion: 2024,
+      sourceType: 'module',
+      globals: {
+        ...globals.browser,
+        ...globals.es2024,
+      },
+    },
+  },
+  {
+    files: ['src/bench/**/*.js'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        ...globals.node,
+        ...globals.es2024,
+      },
+    },
+  },
+  {
+    files: ['tests/**/*.js', 'server.mjs', 'eslint.config.mjs'],
+    languageOptions: {
+      ecmaVersion: 2024,
+      sourceType: 'module',
+      globals: {
+        ...globals.node,
+        ...globals.es2024,
+      },
+    },
+  },
+  {
+    rules: {
+      'sonarjs/pseudo-random': 'off',
+      'sonarjs/cognitive-complexity': ['warn', 20],
+      'max-depth': ['warn', 4],
+      'no-unused-vars': [
+        'warn',
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          caughtErrorsIgnorePattern: '^_',
+        },
+      ],
+    },
+  },
+];

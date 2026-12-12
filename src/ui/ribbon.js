@@ -1,585 +1,288 @@
-// Pro Ribbon Experimental UI controller:
-// Drives Ribbon tabs, Start-Menu-like File backstage panel, collapsible band,
-// rich contextual Building tab controls, and bottom Help & Status bar (using shared tooltips.js).
-
+// The application supplies commands and pushes state changes to this view.
+// Only the Ribbon's own controls are read here.
+import { BULKHEAD_ALIGNMENT, LIMITS } from '../constants.js';
 import { DAYTIME_TONES } from '../palettes.js';
-
-const chromeEl = document.getElementById('ribbon-chrome');
-const tabBtns = [...document.querySelectorAll('[data-ribbon-tab]')];
-const panes = [...document.querySelectorAll('[data-ribbon-pane]')];
-const btnCollapse = document.getElementById('r-toggle-collapse');
-const buildingTabBtn = document.getElementById('rtab-building');
-
-// File Start Menu
-const btnFileStart = document.getElementById('btn-file-start');
-const fileStartMenu = document.getElementById('file-start-menu');
-
-// Bottom Status & Help Bar
-const statusHelpBadge = document.getElementById('status-help-badge');
-const statusHelpText = document.getElementById('status-help-text');
-const statusSelection = document.getElementById('status-selection');
-const statusCount = document.getElementById('status-count');
-const activeSaveLabel = document.getElementById('ribbon-active-save');
 
 const DEFAULT_HELP_TEXT =
   'Hover any command for a tooltip · Drag sky to pan · Scroll to zoom (1×–2×) · Right-click anywhere for quick actions';
 
-// ---------------------------------------------------------------------------
-// 1. File Start Menu (Office / AutoCAD Backstage-style)
-// ---------------------------------------------------------------------------
+const control = key => document.getElementById(key);
 
-function closeFileStartMenu() {
-  if (!fileStartMenu || fileStartMenu.hidden) return;
-  fileStartMenu.hidden = true;
-  btnFileStart?.setAttribute('aria-expanded', 'false');
+function pressed(key, active) {
+  control(key).setAttribute('aria-pressed', String(active));
 }
 
-function toggleFileStartMenu() {
-  if (!fileStartMenu) return;
-  const willOpen = fileStartMenu.hidden;
-  fileStartMenu.hidden = !willOpen;
-  btnFileStart?.setAttribute('aria-expanded', String(willOpen));
+function setText(element, text) {
+  if (element.textContent !== text) element.textContent = text;
 }
 
-btnFileStart?.addEventListener('click', (e) => {
-  e.stopPropagation();
-  toggleFileStartMenu();
-});
-
-document.addEventListener('pointerdown', (e) => {
-  if (!fileStartMenu || fileStartMenu.hidden) return;
-  if (!fileStartMenu.contains(e.target) && e.target !== btnFileStart) {
-    closeFileStartMenu();
-  }
-});
-
-window.addEventListener(
-  'keydown',
-  (e) => {
-    if (e.key === 'Escape' && fileStartMenu && !fileStartMenu.hidden) {
-      e.preventDefault();
-      e.stopPropagation();
-      closeFileStartMenu();
-    }
-  },
-  true
-);
-
-// ---------------------------------------------------------------------------
-// 2. Ribbon Tabs & Collapse
-// ---------------------------------------------------------------------------
-
-function setRibbonTab(tabKey) {
-  closeFileStartMenu();
-  for (const btn of tabBtns) {
-    btn.setAttribute('aria-selected', String(btn.dataset.ribbonTab === tabKey));
-  }
-  for (const pane of panes) {
-    pane.hidden = pane.dataset.ribbonPane !== tabKey;
-  }
-  if (chromeEl.classList.contains('is-collapsed')) {
-    chromeEl.classList.remove('is-collapsed');
-    btnCollapse.setAttribute('aria-expanded', 'true');
-    btnCollapse.innerHTML = '&#9652; Ribbon';
+function syncField(element, value) {
+  if (element !== document.activeElement && element.value !== String(value)) {
+    element.value = value;
   }
 }
 
-for (const btn of tabBtns) {
-  btn.addEventListener('click', () => setRibbonTab(btn.dataset.ribbonTab));
-}
+function bindShell(listen) {
+  const chrome = control('ribbon-chrome');
+  const tabs = chrome.querySelectorAll('[data-ribbon-tab]');
+  const panes = chrome.querySelectorAll('[data-ribbon-pane]');
+  const collapse = control('r-toggle-collapse');
+  const start = control('btn-file-start');
+  const menu = control('file-start-menu');
 
-btnCollapse.addEventListener('click', () => {
-  closeFileStartMenu();
-  const collapsed = chromeEl.classList.toggle('is-collapsed');
-  btnCollapse.setAttribute('aria-expanded', String(!collapsed));
-  btnCollapse.innerHTML = collapsed ? '&#9662; Ribbon' : '&#9652; Ribbon';
-});
-
-// ---------------------------------------------------------------------------
-// 3. Sync Universal Tooltip Hover into Always-Visible Bottom Help Bar
-// ---------------------------------------------------------------------------
-
-window.addEventListener('skyline-tooltip-hover', (e) => {
-  const info = e.detail;
-  if (!info) {
-    if (statusHelpBadge) statusHelpBadge.textContent = 'Help';
-    if (statusHelpText) statusHelpText.textContent = DEFAULT_HELP_TEXT;
-    return;
+  function setMenu(open) {
+    menu.hidden = !open;
+    start.setAttribute('aria-expanded', String(open));
   }
-  if (statusHelpBadge) statusHelpBadge.textContent = info.title || 'Help';
-  if (statusHelpText) statusHelpText.textContent = info.desc || info.title || DEFAULT_HELP_TEXT;
-});
 
-// ---------------------------------------------------------------------------
-// 4. Bridge Ribbon & Start Menu Commands to Shared App Controls
-// ---------------------------------------------------------------------------
+  function setCollapsed(collapsed) {
+    chrome.classList.toggle('is-collapsed', collapsed);
+    collapse.setAttribute('aria-expanded', String(!collapsed));
+    setText(collapse, collapsed ? '▾ Ribbon' : '▴ Ribbon');
+  }
 
-function clickById(id) {
-  const el = document.getElementById(id);
-  if (el && !el.disabled) el.click();
-}
-
-// Quick Access + File Start Menu
-document.getElementById('r-qat-save')?.addEventListener('click', () => clickById('btn-save-now'));
-document.getElementById('r-start-save')?.addEventListener('click', () => {
-  clickById('btn-save-now');
-  closeFileStartMenu();
-});
-document.getElementById('r-start-new')?.addEventListener('click', () => {
-  closeFileStartMenu();
-  clickById('btn-new-blank-save');
-});
-document.getElementById('r-start-clone')?.addEventListener('click', () => {
-  closeFileStartMenu();
-  clickById('btn-clone-save');
-});
-document.getElementById('r-start-json')?.addEventListener('click', () => {
-  closeFileStartMenu();
-  clickById('btn-export-json');
-});
-document.getElementById('r-start-xml')?.addEventListener('click', () => {
-  closeFileStartMenu();
-  clickById('btn-export-xml');
-});
-document.getElementById('r-start-zip')?.addEventListener('click', () => {
-  closeFileStartMenu();
-  clickById('btn-export-zip');
-});
-document.getElementById('r-start-exp-bldg-png')?.addEventListener('click', () => {
-  closeFileStartMenu();
-  window.__skylineVisualExport?.exportBuildingPng();
-});
-document.getElementById('r-start-exp-bldg-svg')?.addEventListener('click', () => {
-  closeFileStartMenu();
-  window.__skylineVisualExport?.exportBuildingSvg();
-});
-document.getElementById('r-start-exp-map-png')?.addEventListener('click', () => {
-  closeFileStartMenu();
-  window.__skylineVisualExport?.exportSkylineMapPng();
-});
-document.getElementById('r-start-import')?.addEventListener('click', () => {
-  closeFileStartMenu();
-  clickById('btn-import-json');
-});
-document.getElementById('r-start-settings')?.addEventListener('click', () => {
-  closeFileStartMenu();
-  clickById('btn-open-settings');
-});
-document.getElementById('r-start-tour')?.addEventListener('click', () => {
-  closeFileStartMenu();
-  window.__skylineStartTour?.();
-});
-
-// View -> Windows Ribbon Group (per-window Show/Hide, Dock/Float, Files, Reset Layout)
-document.getElementById('r-view-sidebar-toggle')?.addEventListener('click', () => clickById('btn-toggle-sidebar'));
-document.getElementById('r-view-sidebar-mode')?.addEventListener('click', () => clickById('btn-sidebar-mode'));
-document.getElementById('r-view-editor-toggle')?.addEventListener('click', () => clickById('btn-toggle-editor'));
-document.getElementById('r-view-editor-mode')?.addEventListener('click', () => clickById('btn-editor-mode'));
-document.getElementById('r-view-open-files')?.addEventListener('click', () => toggleFileStartMenu());
-document.getElementById('r-view-reset-windows')?.addEventListener('click', () => window.__skylineResetWindows?.());
-document.getElementById('r-view-fps')?.addEventListener('click', () => {
-  window.__skylineToggleFps?.();
-  syncRibbonMirrorState();
-});
-document.getElementById('r-view-measure')?.addEventListener('click', () => {
-  window.__skylineDrafting?.toggleMeasure?.();
-  syncRibbonMirrorState();
-});
-document.getElementById('r-view-trace')?.addEventListener('click', () => {
-  window.__skylineDrafting?.toggleTracePanel?.();
-  syncRibbonMirrorState();
-});
-
-// Home Clipboard & Create commands
-document.getElementById('r-clip-cut')?.addEventListener('click', () => window.__skylineClipboard?.cut());
-document.getElementById('r-clip-copy')?.addEventListener('click', () => window.__skylineClipboard?.copy());
-document.getElementById('r-clip-paste')?.addEventListener('click', () => window.__skylineClipboard?.paste(null));
-document.getElementById('r-home-dup')?.addEventListener('click', () => clickById('btn-duplicate'));
-document.getElementById('r-home-del')?.addEventListener('click', () => clickById('btn-remove'));
-document.getElementById('r-home-clear')?.addEventListener('click', () => clickById('btn-clear-all'));
-document.getElementById('r-home-add-zone')?.addEventListener('click', () => clickById('btn-add-zone'));
-document.getElementById('r-home-add-mech')?.addEventListener('click', () => clickById('btn-add-mech'));
-document.getElementById('r-home-reroll')?.addEventListener('click', () => clickById('btn-reroll-name'));
-
-const btnHomeLayout = document.getElementById('r-home-layout-mode');
-btnHomeLayout?.addEventListener('click', () => {
-  window.__skylineToggleAllPanelsMode?.();
-  syncRibbonMirrorState();
-});
-
-document.getElementById('r-qat-undo')?.addEventListener('click', () => window.__skylineTimeline?.undo());
-document.getElementById('r-qat-redo')?.addEventListener('click', () => window.__skylineTimeline?.redo());
-document.getElementById('r-file-about')?.addEventListener('click', () => {
-  closeFileStartMenu();
-  clickById('btn-version');
-});
-document.getElementById('r-file-shortcuts')?.addEventListener('click', () => {
-  closeFileStartMenu();
-  window.__skylineOpenShortcuts?.();
-});
-document.getElementById('r-file-tour')?.addEventListener('click', () => {
-  closeFileStartMenu();
-  window.__skylineStartTour?.();
-});
-document.getElementById('r-help-shortcuts')?.addEventListener('click', () => window.__skylineOpenShortcuts?.());
-document.getElementById('r-help-palette')?.addEventListener('click', () => window.__skylineOpenPalette?.());
-
-// Contextual Building tab commands (full two-way sync with Building Editor!)
-const rBldgName = document.getElementById('r-bldg-name');
-const rBldgWidth = document.getElementById('r-bldg-width');
-const rBldgX = document.getElementById('r-bldg-x');
-const rBldgBhH = document.getElementById('r-bldg-bh-h');
-const rBldgBhW = document.getElementById('r-bldg-bh-w');
-
-function bindMirrorInput(ribbonEl, editorKey, eventName = 'input') {
-  if (!ribbonEl) return;
-  ribbonEl.addEventListener(eventName, () => {
-    const dest = document.getElementById(editorKey);
-    if (!dest) return;
-    dest.value = ribbonEl.value;
-    dest.dispatchEvent(new Event('input', { bubbles: true }));
-    dest.dispatchEvent(new Event('change', { bubbles: true }));
+  listen(start, 'click', () => setMenu(menu.hidden));
+  listen(control('r-view-open-files'), 'click', () => setMenu(true));
+  listen(document, 'pointerdown', event => {
+    if (!menu.hidden && !menu.contains(event.target) && !start.contains(event.target)) setMenu(false);
   });
-}
-
-bindMirrorInput(rBldgName, 'input-name', 'input');
-bindMirrorInput(rBldgWidth, 'input-width-num', 'input');
-bindMirrorInput(rBldgX, 'input-x-num', 'input');
-bindMirrorInput(rBldgBhH, 'input-bh-height', 'input');
-bindMirrorInput(rBldgBhW, 'input-bh-width', 'input');
-
-document.getElementById('r-bldg-reroll')?.addEventListener('click', () => clickById('btn-reroll-name'));
-document.getElementById('r-bldg-fg')?.addEventListener('click', () => clickById('btn-layer-fg'));
-document.getElementById('r-bldg-bg')?.addEventListener('click', () => clickById('btn-layer-bg'));
-document.getElementById('r-bldg-add-zone')?.addEventListener('click', () => clickById('btn-add-zone'));
-document.getElementById('r-bldg-add-mech')?.addEventListener('click', () => clickById('btn-add-mech'));
-document.getElementById('r-bldg-dup')?.addEventListener('click', () => clickById('btn-duplicate'));
-document.getElementById('r-bldg-del')?.addEventListener('click', () => clickById('btn-remove'));
-document.getElementById('r-bldg-bh-left')?.addEventListener('click', () => clickById('btn-bh-left'));
-document.getElementById('r-bldg-bh-center')?.addEventListener('click', () => clickById('btn-bh-center'));
-document.getElementById('r-bldg-bh-right')?.addEventListener('click', () => clickById('btn-bh-right'));
-
-function nudgeBuildingWidth(delta) {
-  const numInput = document.getElementById('input-width-num');
-  if (!numInput) return;
-  const cur = Number(numInput.value) || 40;
-  numInput.value = String(Math.min(200, Math.max(16, cur + delta)));
-  numInput.dispatchEvent(new Event('input', { bubbles: true }));
-  syncRibbonMirrorState();
-}
-
-document.getElementById('r-bldg-wider')?.addEventListener('click', () => nudgeBuildingWidth(4));
-document.getElementById('r-bldg-narrower')?.addEventListener('click', () => nudgeBuildingWidth(-4));
-
-// Quick Facade Swatches on the Building Ribbon Tab
-const ribbonSwatchesEl = document.getElementById('ribbon-tone-swatches');
-if (ribbonSwatchesEl) {
-  for (const tone of DAYTIME_TONES) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'tone-swatch';
-    btn.dataset.ribbonTone = tone.key;
-    btn.style.background = `linear-gradient(135deg, ${tone.fill} 0%, ${tone.sideShade} 100%)`;
-    btn.setAttribute('aria-label', `${tone.label} facade tone`);
-    btn.dataset.tipTitle = tone.label;
-    btn.dataset.tipDesc = `Apply the ${tone.label} daytime architectural facade tone to the selected tower.`;
-    btn.addEventListener('click', () => {
-      const target = document.querySelector(`#tone-swatches .tone-swatch[data-tone="${tone.key}"]`);
-      if (target) target.click();
+  listen(window, 'keydown', event => {
+    if (event.key === 'Escape' && !menu.hidden) {
+      event.preventDefault();
+      event.stopPropagation();
+      setMenu(false);
+    }
+  }, true);
+  listen(collapse, 'click', () => {
+    setMenu(false);
+    setCollapsed(!chrome.classList.contains('is-collapsed'));
+  });
+  for (const tab of tabs) {
+    listen(tab, 'click', () => {
+      setMenu(false);
+      for (const button of tabs) button.setAttribute('aria-selected', String(button === tab));
+      for (const pane of panes) pane.hidden = pane.dataset.ribbonPane !== tab.dataset.ribbonTab;
+      setCollapsed(false);
     });
-    ribbonSwatchesEl.appendChild(btn);
+  }
+  return () => setMenu(false);
+}
+
+function bindActions(actions, bind, closeMenu) {
+  const { files, editor, tooltips } = actions;
+  const backstage = {
+    'r-start-save': files.save,
+    'r-start-new': files.createBlank,
+    'r-start-clone': files.clone,
+    'r-start-json': files.exportJson,
+    'r-start-xml': files.exportXml,
+    'r-start-zip': files.exportZip,
+    'r-start-import': files.importJson,
+    'r-start-exp-bldg-png': actions.exportBuildingPng,
+    'r-start-exp-bldg-svg': actions.exportBuildingSvg,
+    'r-start-exp-map-png': actions.exportMapPng,
+    'r-start-settings': actions.openSettings,
+    'r-start-tour': actions.startTour,
+    'r-file-about': actions.openAbout,
+    'r-file-shortcuts': actions.openShortcuts,
+    'r-file-tour': actions.startTour,
+  };
+  for (const [key, run] of Object.entries(backstage)) {
+    bind(key, () => {
+      closeMenu();
+      run();
+    });
+  }
+
+  const buttons = {
+    'r-qat-save': files.save,
+    'r-qat-undo': actions.undo,
+    'r-qat-redo': actions.redo,
+    'r-clip-copy': actions.copy,
+    'r-clip-cut': actions.cut,
+    'r-clip-paste': actions.paste,
+    'r-home-clear': actions.requestClearAll,
+    'r-home-layout-mode': actions.toggleAllPanelsMode,
+    'r-view-sidebar-toggle': actions.toggleSidebar,
+    'r-view-editor-toggle': actions.toggleEditor,
+    'r-view-sidebar-mode': () => actions.toggleWindowMode('sidebar'),
+    'r-view-editor-mode': () => actions.toggleWindowMode('editor'),
+    'r-view-reset-windows': actions.resetWindowLayout,
+    'r-view-fps': actions.toggleFpsCounter,
+    'r-view-measure': actions.toggleMeasureMode,
+    'r-view-trace': actions.toggleTracePanel,
+    'r-gen-apply': actions.generator.generate,
+    'r-gen-random': actions.requestRandomize,
+    'r-gen-default': actions.requestRestoreDefault,
+    'r-gen-open-panel': actions.openGenerator,
+    'r-help-changelog': actions.openAbout,
+    'r-help-tooltips': () => {
+      const enabled = !tooltips.isEnabled();
+      tooltips.setEnabled(enabled);
+      pressed('r-help-tooltips', enabled);
+      setText(control('r-help-tooltips'), enabled ? 'Rich Tooltips: On' : 'Rich Tooltips: Off');
+    },
+  };
+  for (const [key, run] of Object.entries(buttons)) bind(key, run);
+
+  for (const prefix of ['r-home', 'r-bldg']) {
+    bind(prefix + '-dup', editor.onDuplicate);
+    bind(prefix + '-del', editor.onRemove);
+    bind(prefix + '-add-zone', () => editor.onAddZone('occupied'));
+    bind(prefix + '-add-mech', () => editor.onAddZone('mechanical'));
+    bind(prefix + '-reroll', editor.onRerollName);
   }
 }
 
-// Generate Ribbon Tab -> sync with Generate sidebar inputs
-const rGenCount = document.getElementById('r-gen-count');
-const rGenDist = document.getElementById('r-gen-dist');
-const rGenMin = document.getElementById('r-gen-min');
-const rGenMax = document.getElementById('r-gen-max');
-const rGenSeed = document.getElementById('r-gen-seed');
-
-function pushRibbonGenToSidebar() {
-  const map = [
-    [rGenCount, 'input-rand-count-num'],
-    [rGenDist, 'input-rand-dist'],
-    [rGenMin, 'input-rand-min-h'],
-    [rGenMax, 'input-rand-max-h'],
-    [rGenSeed, 'input-rand-seed'],
-  ];
-  for (const [src, targetKey] of map) {
-    const dest = document.getElementById(targetKey);
-    if (src && dest) {
-      dest.value = src.value;
-      dest.dispatchEvent(new Event('input', { bubbles: true }));
-      dest.dispatchEvent(new Event('change', { bubbles: true }));
-    }
+function bindPreferences(changePrefs, listen) {
+  const themes = document.querySelectorAll('[data-ribbon-theme]');
+  const directions = document.querySelectorAll('[data-ribbon-compass]');
+  for (const button of themes) {
+    listen(button, 'click', () => changePrefs({ theme: button.dataset.ribbonTheme }));
   }
-}
-
-function pullSidebarGenToRibbon() {
-  const map = [
-    ['input-rand-count-num', rGenCount],
-    ['input-rand-dist', rGenDist],
-    ['input-rand-min-h', rGenMin],
-    ['input-rand-max-h', rGenMax],
-    ['input-rand-seed', rGenSeed],
-  ];
-  for (const [srcKey, dest] of map) {
-    const src = document.getElementById(srcKey);
-    if (src && dest && !dest.matches(':focus')) {
-      dest.value = src.value;
-    }
+  for (const button of directions) {
+    listen(button, 'click', () => changePrefs({ compassFacing: button.dataset.ribbonCompass }));
   }
+  return ({ theme, compassFacing }) => {
+    for (const button of themes) button.setAttribute('aria-pressed', String(button.dataset.ribbonTheme === theme));
+    for (const button of directions) button.setAttribute('aria-pressed', String(button.dataset.ribbonCompass === compassFacing));
+  };
 }
 
-for (const el of [rGenCount, rGenDist, rGenMin, rGenMax, rGenSeed]) {
-  el?.addEventListener('change', pushRibbonGenToSidebar);
+function bindGenerator(generator, listen) {
+  const fields = {
+    count: control('r-gen-count'),
+    distribution: control('r-gen-dist'),
+    minHeight: control('r-gen-min'),
+    maxHeight: control('r-gen-max'),
+    seed: control('r-gen-seed'),
+  };
+  for (const [key, input] of Object.entries(fields)) {
+    listen(input, 'change', () => generator.updateDraft({ [key]: input.value }));
+  }
+  return draft => {
+    for (const [key, input] of Object.entries(fields)) syncField(input, draft[key]);
+  };
 }
 
-document.getElementById('r-gen-apply')?.addEventListener('click', () => {
-  pushRibbonGenToSidebar();
-  clickById('btn-apply-rand');
-  setTimeout(pullSidebarGenToRibbon, 40);
-});
-document.getElementById('r-gen-random')?.addEventListener('click', () => {
-  pushRibbonGenToSidebar();
-  clickById('btn-randomize');
-  setTimeout(pullSidebarGenToRibbon, 40);
-});
-document.getElementById('r-gen-default')?.addEventListener('click', () => {
-  clickById('btn-reset-skyline');
-});
-document.getElementById('r-gen-open-panel')?.addEventListener('click', () => {
-  const sidebar = document.getElementById('workspace-sidebar');
-  if (sidebar?.hidden) clickById('btn-toggle-sidebar');
-  clickById('tab-generate');
-});
-
-// View Ribbon Tab -> Theme & Compass shortcuts
-for (const btn of document.querySelectorAll('[data-ribbon-theme]')) {
-  btn.addEventListener('click', () => {
-    const target = document.querySelector(`[data-theme-choice="${btn.dataset.ribbonTheme}"]`);
-    if (target) target.click();
-    syncRibbonMirrorState();
+function createSwatches(editor, listen) {
+  const container = control('ribbon-tone-swatches');
+  const swatches = DAYTIME_TONES.map(tone => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'tone-swatch';
+    button.dataset.ribbonTone = tone.key;
+    button.style.background = `linear-gradient(135deg, ${tone.fill} 0%, ${tone.sideShade} 100%)`;
+    button.setAttribute('aria-label', `${tone.label} facade tone`);
+    button.dataset.tipTitle = tone.label;
+    button.dataset.tipDesc = `Apply the ${tone.label} daytime architectural facade tone to the selected tower.`;
+    listen(button, 'click', () => editor.onUpdate({ tone: tone.key }));
+    return button;
   });
+  container.replaceChildren(...swatches);
+  return swatches;
 }
 
-for (const btn of document.querySelectorAll('[data-ribbon-compass]')) {
-  btn.addEventListener('click', () => {
-    const sel = document.getElementById('settings-compass');
-    if (sel) {
-      sel.value = btn.dataset.ribbonCompass;
-      sel.dispatchEvent(new Event('change', { bubbles: true }));
+function bindBuilding(editor, bind, listen) {
+  let selected = null;
+  const swatches = createSwatches(editor, listen);
+  const fields = [
+    ['r-bldg-name', building => building.name, name => ({ name, hasCustomName: true })],
+    ['r-bldg-width', building => building.width, width => ({ width })],
+    ['r-bldg-x', building => building.x, x => ({ x })],
+    ['r-bldg-bh-h', building => building.bulkhead.height.toFixed(1), height => ({ bulkhead: { height } })],
+    ['r-bldg-bh-w', building => building.bulkhead.width, width => ({ bulkhead: { width } })],
+  ];
+  for (const [key, , patch] of fields) {
+    const input = control(key);
+    listen(input, 'input', () => {
+      if (input.type === 'number' && !Number.isFinite(input.valueAsNumber)) return;
+      const value = input.type === 'number' ? input.valueAsNumber : input.value;
+      if (key.startsWith('r-bldg-bh-') && value <= 0) return;
+      editor.onUpdate(patch(value));
+    });
+    listen(input, 'blur', editor.onSync);
+  }
+  bind('r-bldg-wider', () => editor.onUpdate({ width: selected.width + 4 }));
+  bind('r-bldg-narrower', () => editor.onUpdate({ width: selected.width - 4 }));
+  bind('r-bldg-fg', () => editor.onUpdate({ layer: 'foreground' }));
+  bind('r-bldg-bg', () => editor.onUpdate({ layer: 'background' }));
+  for (const [alignment, offsetRatio] of Object.entries(BULKHEAD_ALIGNMENT)) {
+    bind('r-bldg-bh-' + alignment, () => editor.onUpdate({ bulkhead: { offsetRatio } }));
+  }
+
+  const dependent = [
+    ...document.querySelectorAll('[data-ribbon-pane="building"] button, [data-ribbon-pane="building"] input'),
+    ...['r-clip-cut', 'r-clip-copy', 'r-home-del', 'r-home-add-zone', 'r-home-add-mech',
+      'r-home-reroll', 'r-start-exp-bldg-png', 'r-start-exp-bldg-svg'].map(control),
+  ];
+  return (building, { atLimit }) => {
+    selected = building;
+    for (const element of dependent) element.disabled = !building;
+    control('rtab-building').classList.toggle('has-selection', Boolean(building));
+    for (const [key, read] of fields) syncField(control(key), building ? read(building) : '');
+    for (const prefix of ['r-home', 'r-bldg']) {
+      control(prefix + '-dup').disabled = !building || atLimit;
+      control(prefix + '-reroll').classList.toggle('is-custom-name-warn', Boolean(building?.hasCustomName));
     }
-    syncRibbonMirrorState();
-  });
-}
-
-// Help Ribbon Tab
-const btnToggleTips = document.getElementById('r-help-tooltips');
-btnToggleTips?.addEventListener('click', () => {
-  const ctrl = window.__skylineTooltips;
-  if (!ctrl) return;
-  const next = !ctrl.isEnabled();
-  ctrl.setEnabled(next);
-  btnToggleTips.setAttribute('aria-pressed', String(next));
-  btnToggleTips.textContent = next ? 'Rich Tooltips: On' : 'Rich Tooltips: Off';
-});
-
-document.getElementById('r-help-changelog')?.addEventListener('click', () => clickById('btn-version'));
-
-// Ctrl+S / Cmd+S quick save shortcut
-window.addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-    e.preventDefault();
-    clickById('btn-save-now');
-  }
-});
-
-// ---------------------------------------------------------------------------
-// 5. Mirror Selection, Building Editor Values, Count & Active States
-// ---------------------------------------------------------------------------
-
-const selectionDependentKeys = [
-  'r-clip-cut',
-  'r-clip-copy',
-  'r-home-dup',
-  'r-home-del',
-  'r-home-add-zone',
-  'r-home-add-mech',
-  'r-home-reroll',
-  'r-bldg-name',
-  'r-bldg-reroll',
-  'r-bldg-width',
-  'r-bldg-x',
-  'r-bldg-fg',
-  'r-bldg-bg',
-  'r-bldg-wider',
-  'r-bldg-narrower',
-  'r-bldg-add-zone',
-  'r-bldg-add-mech',
-  'r-bldg-dup',
-  'r-bldg-del',
-  'r-bldg-bh-h',
-  'r-bldg-bh-w',
-  'r-bldg-bh-left',
-  'r-bldg-bh-center',
-  'r-bldg-bh-right',
-];
-
-function syncMirrorField(editorKey, ribbonEl) {
-  const src = document.getElementById(editorKey);
-  if (src && ribbonEl && document.activeElement !== ribbonEl) {
-    ribbonEl.value = src.value;
-  }
-}
-
-function syncSelectionControls(hasSelection) {
-  for (const id of selectionDependentKeys) {
-    const el = document.getElementById(id);
-    if (el) el.disabled = !hasSelection;
-  }
-  if (buildingTabBtn) {
-    buildingTabBtn.classList.toggle('has-selection', hasSelection);
-  }
-
-  if (hasSelection) {
-    syncMirrorField('input-name', rBldgName);
-    syncMirrorField('input-width-num', rBldgWidth);
-    syncMirrorField('input-x-num', rBldgX);
-    syncMirrorField('input-bh-height', rBldgBhH);
-    syncMirrorField('input-bh-width', rBldgBhW);
-
-    const fgActive = document.getElementById('btn-layer-fg')?.getAttribute('aria-pressed') === 'true';
-    document.getElementById('r-bldg-fg')?.setAttribute('aria-pressed', String(fgActive));
-    document.getElementById('r-bldg-bg')?.setAttribute('aria-pressed', String(!fgActive));
-
-    const warnCustom = document.getElementById('btn-reroll-name')?.dataset.customNameWarn === 'true';
-    document.getElementById('r-bldg-reroll')?.classList.toggle('is-custom-name-warn', warnCustom);
-    document.getElementById('r-home-reroll')?.classList.toggle('is-custom-name-warn', warnCustom);
-  } else {
-    for (const el of [rBldgName, rBldgWidth, rBldgX, rBldgBhH, rBldgBhW]) {
-      if (el) el.value = '';
+    for (const button of swatches) {
+      button.setAttribute('aria-pressed', String(button.dataset.ribbonTone === building?.tone));
     }
-    document.getElementById('r-bldg-reroll')?.classList.remove('is-custom-name-warn');
-    document.getElementById('r-home-reroll')?.classList.remove('is-custom-name-warn');
-  }
+    pressed('r-bldg-fg', building?.layer === 'foreground');
+    pressed('r-bldg-bg', building?.layer === 'background');
+    if (building?.bulkhead.integrateEquilateral) {
+      for (const field of ['w', 'left', 'center', 'right']) control('r-bldg-bh-' + field).disabled = true;
+    }
+    setText(control('status-selection'), building ? `${building.name} · ${building.height.toFixed(1)} m` : 'No selection');
+  };
 }
 
-function syncPanelAndHistoryControls(hasSelection) {
-  // Sync Home -> Panels -> Mode label from real per-window Dock/Float state
-  if (btnHomeLayout && window.__skylineGetPanelsModeLabel) {
-    const labelSpan = btnHomeLayout.querySelector('span:not([data-icon])');
-    if (labelSpan) labelSpan.textContent = `Mode: ${window.__skylineGetPanelsModeLabel()}`;
-  }
-
-  // Sync View -> Windows & Drafting toggle statuses (aria-pressed)
-  const sidebarEl = document.getElementById('workspace-sidebar');
-  const editorEl = document.getElementById('building-editor-panel');
-  const fpsEl = document.getElementById('fps-indicator');
-  const traceEl = document.getElementById('trace-underlay-panel');
-  const sidebarModeBtn = document.getElementById('btn-sidebar-mode');
-  const editorModeBtn = document.getElementById('btn-editor-mode');
-
-  const isSidebarShown = Boolean(sidebarEl && !sidebarEl.hidden);
-  const isEditorShown = Boolean(editorEl && !editorEl.hidden);
-  document.getElementById('r-view-sidebar-toggle')?.setAttribute('aria-pressed', String(isSidebarShown));
-  document.getElementById('r-view-editor-toggle')?.setAttribute('aria-pressed', String(isEditorShown));
-  document
-    .getElementById('r-view-sidebar-mode')
-    ?.setAttribute('aria-pressed', String(sidebarModeBtn?.getAttribute('aria-pressed') === 'true'));
-  document
-    .getElementById('r-view-editor-mode')
-    ?.setAttribute('aria-pressed', String(editorModeBtn?.getAttribute('aria-pressed') === 'true'));
-  document
-    .getElementById('r-view-fps')
-    ?.setAttribute('aria-pressed', String(Boolean(fpsEl && !fpsEl.hidden)));
-  document
-    .getElementById('r-view-measure')
-    ?.setAttribute('aria-pressed', String(Boolean(window.__skylineDrafting?.isMeasureActive?.())));
-  document
-    .getElementById('r-view-trace')
-    ?.setAttribute('aria-pressed', String(Boolean(traceEl && !traceEl.hidden)));
-
-  const expBldgPng = document.getElementById('r-start-exp-bldg-png');
-  const expBldgSvg = document.getElementById('r-start-exp-bldg-svg');
-  if (expBldgPng) expBldgPng.disabled = !hasSelection;
-  if (expBldgSvg) expBldgSvg.disabled = !hasSelection;
-
-  // Sync Undo/Redo QAT disabled state
-  const tl = window.__skylineTimeline;
-  if (tl) {
-    const uBtn = document.getElementById('r-qat-undo');
-    const rBtn = document.getElementById('r-qat-redo');
-    if (uBtn) uBtn.disabled = !tl.canUndo();
-    if (rBtn) rBtn.disabled = !tl.canRedo();
-  }
+function renderPanels({ sidebarOpen, editorOpen, sidebarFloating, editorFloating, mode }) {
+  setText(control('r-home-layout-mode').querySelector('span:not([data-icon])'), 'Mode: ' + mode);
+  pressed('r-view-sidebar-toggle', sidebarOpen);
+  pressed('r-view-editor-toggle', editorOpen);
+  pressed('r-view-sidebar-mode', sidebarFloating);
+  pressed('r-view-editor-mode', editorFloating);
 }
 
-function syncRibbonMirrorState() {
-  const editorSec = document.getElementById('editor-section');
-  const hasSelection = Boolean(editorSec && !editorSec.hidden);
-
-  syncSelectionControls(hasSelection);
-
-  syncPanelAndHistoryControls(hasSelection);
-
-  const titleEl = document.getElementById('editor-title');
-  const roofMetric = document.getElementById('info-roof')?.textContent?.trim();
-  if (statusSelection) {
-    const title = titleEl?.textContent || 'Building';
-    const suffix = roofMetric && roofMetric !== '—' ? ` · ${roofMetric}` : '';
-    statusSelection.textContent = hasSelection ? title + suffix : 'No selection';
-  }
-
-  const countText = document.getElementById('building-count')?.textContent || '';
-  if (statusCount && countText) statusCount.textContent = `${countText} buildings`;
-
-  const saveInput = document.getElementById('input-save-name');
-  if (activeSaveLabel && saveInput?.value) {
-    activeSaveLabel.textContent = saveInput.value;
-  }
-
-  const activeSchemeBtn = document.querySelector('[data-theme-choice][aria-pressed="true"]');
-  const curTheme = activeSchemeBtn?.dataset.themeChoice || 'system';
-  for (const btn of document.querySelectorAll('[data-ribbon-theme]')) {
-    btn.setAttribute('aria-pressed', String(btn.dataset.ribbonTheme === curTheme));
-  }
-
-  const compassSel = document.getElementById('settings-compass');
-  const curCompass = compassSel?.value || 'north';
-  for (const btn of document.querySelectorAll('[data-ribbon-compass]')) {
-    btn.setAttribute('aria-pressed', String(btn.dataset.ribbonCompass === curCompass));
-  }
-
-  const btnRibbonPaste = document.getElementById('r-clip-paste');
-  if (btnRibbonPaste && window.__skylineClipboard) {
-    const countMatch = countText.match(/^(\d+)\s*\/\s*(\d+)/);
-    const atLimit = countMatch ? Number(countMatch[1]) >= Number(countMatch[2]) : false;
-    btnRibbonPaste.disabled = atLimit || !window.__skylineClipboard.hasClipboard();
-  }
-
-  pullSidebarGenToRibbon();
+function renderHelp(info) {
+  setText(control('status-help-badge'), info?.title || 'Help');
+  setText(control('status-help-text'), info?.desc || info?.title || DEFAULT_HELP_TEXT);
 }
 
-window.addEventListener('skyline-clipboard-change', () => syncRibbonMirrorState());
-window.addEventListener('skyline-ui-sync', () => syncRibbonMirrorState());
-
-const observer = new MutationObserver(() => syncRibbonMirrorState());
-for (const id of [
-  'editor-section',
-  'building-count',
-  'editor-title',
-  'saves-list',
-  'floor-summary',
-  'workspace-sidebar',
-  'building-editor-panel',
-  'fps-indicator',
-  'trace-underlay-panel',
-  'btn-sidebar-mode',
-  'btn-editor-mode',
-]) {
-  const node = document.getElementById(id);
-  if (node) observer.observe(node, { attributes: true, childList: true, subtree: true, characterData: true });
+function renderClipboard({ count, canPaste }) {
+  control('r-clip-paste').disabled = !canPaste;
+  control('r-home-clear').disabled = count === 0;
+  setText(control('status-count'), `${count}/${LIMITS.MAX_BUILDINGS_PER_SAVE} buildings`);
 }
-syncRibbonMirrorState();
+
+export function createRibbonController(actions) {
+  const controller = new AbortController();
+  const listen = (target, type, handler, capture = false) => {
+    target.addEventListener(type, handler, { signal: controller.signal, capture });
+  };
+  const bind = (key, run) => listen(control(key), 'click', () => run());
+  const closeMenu = bindShell(listen);
+  bindActions(actions, bind, closeMenu);
+  return {
+    renderSelection: bindBuilding(actions.editor, bind, listen),
+    renderPreferences: bindPreferences(actions.changePrefs, listen),
+    renderGenerator: bindGenerator(actions.generator, listen),
+    renderClipboard,
+    renderHelp,
+    renderPanels,
+    renderHistory(canUndo, canRedo) {
+      control('r-qat-undo').disabled = !canUndo;
+      control('r-qat-redo').disabled = !canRedo;
+    },
+    renderFps: active => pressed('r-view-fps', active),
+    renderMeasure: active => pressed('r-view-measure', active),
+    renderTrace: active => pressed('r-view-trace', active),
+    renderSave: name => setText(control('ribbon-active-save'), name),
+    destroy() {
+      controller.abort();
+      closeMenu();
+      control('ribbon-tone-swatches').replaceChildren();
+    },
+  };
+}

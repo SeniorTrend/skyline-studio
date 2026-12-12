@@ -36,6 +36,7 @@ import { createSkylineCommands } from './app/skylineCommands.js';
 import { createFpsHudController } from './perf/fpsCounter.js';
 import { createInteractionController } from './interaction.js';
 import { syncRangeVisual } from './ui/rangeSlider.js';
+import { createRibbonController } from './ui/ribbon.js';
 import { createBuildingListController } from './ui/buildingList.js';
 import { createBuildingEditorController } from './ui/buildingEditor.js';
 import { createDialogsController } from './ui/dialogs.js';
@@ -103,6 +104,7 @@ let camera = createCamera(1280, 720);
 let hasSavedCamera = Boolean(initialSave.config?.camera);
 let dpr = Math.min(window.devicePixelRatio || 1, 3);
 let selectedBuildingKey = null;
+let ribbon = null;
 let needsRender = false;
 let buildingsVersion = 1;
 
@@ -285,10 +287,7 @@ function syncTimelineButtons() {
   const btnR = document.getElementById('btn-redo-top');
   if (btnU) btnU.disabled = !canU;
   if (btnR) btnR.disabled = !canR;
-  const rU = document.getElementById('r-qat-undo');
-  const rR = document.getElementById('r-qat-redo');
-  if (rU) rU.disabled = !canU;
-  if (rR) rR.disabled = !canR;
+  ribbon?.renderHistory(canU, canR);
 }
 
 function applyTimelineResult(res, directionLabel) {
@@ -353,8 +352,7 @@ function syncFpsHud() {
   fpsHud.setEnabled(show);
   const vmFpsLabel = document.getElementById('vm-toggle-fps-label') || document.getElementById('vm-toggle-fps');
   if (vmFpsLabel) vmFpsLabel.textContent = show ? 'Hide FPS Counter' : 'Show FPS Counter';
-  const rFps = document.getElementById('r-view-fps');
-  if (rFps) rFps.setAttribute('aria-pressed', String(show));
+  ribbon?.renderFps(show);
 }
 
 function toggleFpsCounter() {
@@ -426,9 +424,6 @@ function setSidebarTab(tab, persist = true) {
   if (paneFiles) paneFiles.hidden = valid !== 'files';
   if (paneGenerate) paneGenerate.hidden = valid !== 'generate';
   if (persist) uiPrefs.update({ sidebarTab: valid });
-  if (valid === 'generate') {
-    generatorUI.syncFromConfig(randomConfig);
-  }
 }
 
 function syncPanelLabels(sidebarFloating, editorFloating) {
@@ -533,22 +528,27 @@ function syncPanelLayout({ shiftMobileCamera = false } = {}) {
       requestRender();
     }
   }
-  window.dispatchEvent(new CustomEvent('skyline-ui-sync'));
+  ribbon?.renderPanels({
+    sidebarOpen: panelState.sidebarOpen,
+    editorOpen: panelState.editorOpen,
+    sidebarFloating,
+    editorFloating,
+    mode: getPanelsModeLabel(),
+  });
 }
 
 function syncAllViews() {
   const buildings = store.getAll();
-  const atLimit = buildings.length >= LIMITS.MAX_BUILDINGS_PER_SAVE;
-  btnAddBuilding.disabled = atLimit;
-  document.getElementById('btn-duplicate').disabled = atLimit;
+  const availability = commands.getBuildingAvailability();
+  btnAddBuilding.disabled = availability.atLimit;
+  document.getElementById('btn-duplicate').disabled = availability.atLimit;
 
   const selected = selectedBuildingKey ? store.getByKey(selectedBuildingKey) : null;
   const btnCutTop = document.getElementById('btn-cut-top');
   const btnCopyTop = document.getElementById('btn-copy-top');
-  const btnPasteTop = document.getElementById('btn-paste-top');
   if (btnCutTop) btnCutTop.disabled = !selected;
   if (btnCopyTop) btnCopyTop.disabled = !selected;
-  if (btnPasteTop) btnPasteTop.disabled = !commands.hasClipboard() || atLimit;
+  syncClipboardControls(availability);
   const btnExpBldgPng = document.getElementById('btn-export-bldg-png');
   const btnExpBldgSvg = document.getElementById('btn-export-bldg-svg');
   if (btnExpBldgPng) btnExpBldgPng.disabled = !selected;
@@ -556,7 +556,9 @@ function syncAllViews() {
   listUI.render(buildings, selectedBuildingKey);
   editorUI.render(selected);
   requestRender();
-  window.dispatchEvent(new CustomEvent('skyline-ui-sync'));
+  ribbon?.renderSelection(selected, availability);
+  ribbon?.renderPreferences(uiPrefs.get());
+  ribbon?.renderSave(workspaceStorage.getActiveSave().name);
 }
 
 function updateHudReadouts() {
@@ -767,22 +769,19 @@ function removeBuildingByKey(key) {
   performRemoveBuildingByKey(key);
 }
 
-function notifyClipboardChanged() {
-  const hasClip = commands.hasClipboard();
-  const atLimit = store.getAll().length >= LIMITS.MAX_BUILDINGS_PER_SAVE;
-  const clipInfo = commands.getClipboard();
-  window.dispatchEvent(
-    new CustomEvent('skyline-clipboard-change', {
-      detail: { hasClipboard: hasClip, atLimit, clipboard: clipInfo },
-    })
-  );
+function syncClipboardControls(availability = commands.getBuildingAvailability()) {
+  for (const key of ['btn-paste-building', 'btn-paste-top']) {
+    const button = document.getElementById(key);
+    if (button) button.disabled = !availability.canPaste;
+  }
+  ribbon?.renderClipboard(availability);
 }
 
 function copyBuildingByKey(key) {
   if (!key) return false;
   const res = commands.copyBuilding(key);
   if (!res.ok) return false;
-  notifyClipboardChanged();
+  syncClipboardControls();
   announce(`Copied ${res.building.name} to clipboard.`);
   return true;
 }
@@ -800,7 +799,6 @@ function cutBuildingByKey(key) {
   if (selectedBuildingKey === key) selectedBuildingKey = null;
   markBuildingsChanged({ label: `Cut ${target.name}` });
   syncAllViews();
-  notifyClipboardChanged();
   announce(`Cut ${res.removed.name} to clipboard.`);
   return true;
 }
@@ -815,7 +813,6 @@ function pasteBuildingFromClipboard(worldX = null) {
   }
   markBuildingsChanged();
   selectBuilding(res.building.key, { ensureVisible: true, openEditor: true });
-  notifyClipboardChanged();
   announce(`Pasted ${res.building.name}.`);
   return true;
 }
@@ -837,7 +834,7 @@ function runSeededRandomize(useFreshSeed = false) {
 const contextMenu = createContextMenuController(document.getElementById('canvas-context-menu'));
 
 function openBuildingContextMenu(building, clientX, clientY) {
-  const atLimit = store.getAll().length >= LIMITS.MAX_BUILDINGS_PER_SAVE;
+  const { atLimit, canPaste } = commands.getBuildingAvailability();
   const nextLayer = building.layer === 'foreground' ? 'background' : 'foreground';
   contextMenu.open({
     clientX,
@@ -898,7 +895,7 @@ function openBuildingContextMenu(building, clientX, clientY) {
         label: 'Paste Beside',
         icon: 'clipboard-paste',
         shortcut: 'Ctrl+V',
-        disabled: atLimit || !commands.hasClipboard(),
+        disabled: !canPaste,
         action: () => pasteBuildingFromClipboard(building.x + building.width + 24),
       },
       {
@@ -969,7 +966,7 @@ function openCanvasContextMenu({ clientX, clientY, world, building }) {
     openBuildingContextMenu(building, clientX, clientY);
     return;
   }
-  const atLimit = store.getAll().length >= LIMITS.MAX_BUILDINGS_PER_SAVE;
+  const { atLimit, canPaste } = commands.getBuildingAvailability();
   contextMenu.open({
     clientX,
     clientY,
@@ -985,7 +982,7 @@ function openCanvasContextMenu({ clientX, clientY, world, building }) {
         label: 'Paste Building Here',
         icon: 'clipboard-paste',
         shortcut: 'Ctrl+V',
-        disabled: atLimit || !commands.hasClipboard(),
+        disabled: !canPaste,
         action: () => pasteBuildingFromClipboard(world.x),
       },
       { type: 'divider' },
@@ -1115,6 +1112,7 @@ const filesUI = createFilesPanelController({
       const active = workspaceStorage.getActiveSave();
       workspaceStorage.renameSave(active.key, nextName);
       filesUI.render(workspaceStorage.getWorkspace(), 'Renamed');
+      ribbon?.renderSave(workspaceStorage.getActiveSave().name);
       announce(`Renamed savefile to ${nextName}.`);
     },
     onSwitchSave: (saveKey) => {
@@ -1191,6 +1189,7 @@ const generatorUI = createGeneratorPanelController({
   inputSeed: document.getElementById('input-rand-seed'),
   btnNewSeed: document.getElementById('btn-new-seed'),
   btnGenerate: document.getElementById('btn-apply-rand'),
+  onDraftChange: (draft) => ribbon?.renderGenerator(draft),
   onGenerate: (nextCfg) => {
     confirmIfCustomized({
       title: 'Generate new skyline?',
@@ -1204,6 +1203,11 @@ const generatorUI = createGeneratorPanelController({
     });
   },
 });
+
+function requestClearAll() {
+  const count = store.getAll().length;
+  if (count) dialogs.openClearConfirm(count);
+}
 
 const listUI = createBuildingListController({
   countEl: document.getElementById('building-count'),
@@ -1236,7 +1240,7 @@ const listUI = createBuildingListController({
     announce(`${b.locked ? 'Unlocked' : 'Locked'} ${b.name}.`);
   },
   onContextMenu: (b, e) => openBuildingContextMenu(b, e.clientX, e.clientY),
-  onRequestClearAll: () => dialogs.openClearConfirm(store.getAll().length),
+  onRequestClearAll: requestClearAll,
 });
 
 const settingsUI = createSettingsDialogController({
@@ -1315,6 +1319,45 @@ const settingsUI = createSettingsDialogController({
   onOpenShortcuts: () => dialogs.openShortcuts(DEFAULT_KEYBINDINGS),
   onStartTour: () => quickTour.start(),
 });
+
+const editorActions = {
+  onUpdate: (patch) => {
+    if (!selectedBuildingKey) return;
+    const cur = store.getByKey(selectedBuildingKey);
+    if (cur?.locked) {
+      announce(`${cur.name} is locked. Unlock it before editing.`);
+      return;
+    }
+    store.update(selectedBuildingKey, { ...patch, userEdited: true });
+    markBuildingsChanged({ label: `Edit ${cur?.name || 'Building'}` });
+    syncAllViews();
+  },
+  onSync: () => syncAllViews(),
+  onRerollName: () => {
+    if (!selectedBuildingKey) return;
+    const cur = store.getByKey(selectedBuildingKey);
+    if (cur?.locked) {
+      announce(`${cur.name} is locked. Unlock it before renaming.`);
+      return;
+    }
+    const existingNames = new Set(store.getAll().map((b) => b.name));
+    const nextName = generateBuildingName({ existingNames });
+    store.update(selectedBuildingKey, { name: nextName, hasCustomName: false, userEdited: true });
+    markBuildingsChanged({ label: `Reroll Name` });
+    syncAllViews();
+    announce(`Renamed building to ${nextName}.`);
+  },
+  onAddZone: (kind) => {
+    if (!selectedBuildingKey) return;
+    if (addInheritedZoneToBuilding(selectedBuildingKey, kind)) {
+      announce(kind === 'mechanical' ? 'Added mechanical floor zone.' : 'Added occupied floor zone.');
+    }
+  },
+  onDuplicate: () => {
+    if (selectedBuildingKey) duplicateBuildingByKey(selectedBuildingKey);
+  },
+  onRemove: () => removeBuildingByKey(selectedBuildingKey),
+};
 
 const editorUI = createBuildingEditorController({
   panelEl: document.getElementById('building-editor-panel'),
@@ -1431,38 +1474,7 @@ const editorUI = createBuildingEditorController({
           : 'Applied Taper Set to all zones above Lobby.'
       );
     },
-    onUpdate: (patch) => {
-      if (!selectedBuildingKey) return;
-      const cur = store.getByKey(selectedBuildingKey);
-      if (cur?.locked) {
-        announce(`${cur.name} is locked. Unlock it before editing.`);
-        return;
-      }
-      store.update(selectedBuildingKey, { ...patch, userEdited: true });
-      markBuildingsChanged({ label: `Edit ${cur?.name || 'Building'}` });
-      syncAllViews();
-    },
-    onSync: () => syncAllViews(),
-    onRerollName: () => {
-      if (!selectedBuildingKey) return;
-      const cur = store.getByKey(selectedBuildingKey);
-      if (cur?.locked) {
-        announce(`${cur.name} is locked. Unlock it before renaming.`);
-        return;
-      }
-      const existingNames = new Set(store.getAll().map((b) => b.name));
-      const nextName = generateBuildingName({ existingNames });
-      store.update(selectedBuildingKey, { name: nextName, hasCustomName: false, userEdited: true });
-      markBuildingsChanged({ label: `Reroll Name` });
-      syncAllViews();
-      announce(`Renamed building to ${nextName}.`);
-    },
-    onAddZone: (kind) => {
-      if (!selectedBuildingKey) return;
-      if (addInheritedZoneToBuilding(selectedBuildingKey, kind)) {
-        announce(kind === 'mechanical' ? 'Added mechanical floor zone.' : 'Added occupied floor zone.');
-      }
-    },
+    ...editorActions,
     onUpdateZone: (zoneKey, patch) => {
       if (!selectedBuildingKey) return;
       const cur = store.getByKey(selectedBuildingKey);
@@ -1506,10 +1518,6 @@ const editorUI = createBuildingEditorController({
         announce(`Removed ${label}.`);
       }
     },
-    onDuplicate: () => {
-      if (selectedBuildingKey) duplicateBuildingByKey(selectedBuildingKey);
-    },
-    onRemove: () => removeBuildingByKey(selectedBuildingKey),
     onRequestClose: () => {
       setWindowOpen('editor', false);
     },
@@ -1566,7 +1574,7 @@ const interaction = createInteractionController(canvas, {
 // Topbar & Sidebar shell bindings
 btnVersion.addEventListener('click', () => dialogs.openChangelog());
 btnAddBuilding.addEventListener('click', () => addBuildingAt(null));
-btnRandomize.addEventListener('click', () => {
+function requestRandomize() {
   confirmIfCustomized({
     title: 'Randomize skyline?',
     description:
@@ -1577,8 +1585,9 @@ btnRandomize.addEventListener('click', () => {
       runSeededRandomize(true);
     },
   });
-});
-btnResetSkyline.addEventListener('click', () => {
+}
+btnRandomize.addEventListener('click', requestRandomize);
+function requestRestoreDefault() {
   confirmIfCustomized({
     title: 'Restore default skyline?',
     description:
@@ -1593,7 +1602,8 @@ btnResetSkyline.addEventListener('click', () => {
       announce('Restored default daytime skyline.');
     },
   });
-});
+}
+btnResetSkyline.addEventListener('click', requestRestoreDefault);
 
 btnZoomOut.addEventListener('click', () => applyZoom(roundTo(camera.zoom - 0.2, 2)));
 btnZoomIn.addEventListener('click', () => applyZoom(roundTo(camera.zoom + 0.2, 2)));
@@ -1881,9 +1891,10 @@ document.getElementById('btn-factory-reset')?.addEventListener('click', () => {
   });
 });
 
-btnOpenSettings.addEventListener('click', () => {
+function openSettings() {
   settingsUI.open(uiPrefs.get(), systemDarkMq.matches);
-});
+}
+btnOpenSettings.addEventListener('click', openSettings);
 
 systemDarkMq.addEventListener('change', () => {
   settingsUI.sync(uiPrefs.get(), systemDarkMq.matches);
@@ -1916,11 +1927,8 @@ btnToggleEditor.addEventListener('click', () => {
 
 // Universal Rich Tooltips across Classic & Ribbon UIs
 const tooltipController = createTooltipController({
-  onHoverChange: (info) => {
-    window.dispatchEvent(new CustomEvent('skyline-tooltip-hover', { detail: info }));
-  },
+  onHoverChange: (info) => ribbon?.renderHelp(info),
 });
-window.__skylineTooltips = tooltipController;
 
 // Real Interactive Spotlight Quick Tour / Walkthrough
 const isRibbonUi = Boolean(document.getElementById('ribbon-chrome'));
@@ -2149,7 +2157,7 @@ function toggleMeasureMode(force = null) {
   if (vmBtn) vmBtn.setAttribute('aria-pressed', String(measureMode));
   canvas.style.cursor = measureMode ? 'crosshair' : 'grab';
   requestRender();
-  window.dispatchEvent(new CustomEvent('skyline-ui-sync'));
+  ribbon?.renderMeasure(measureMode);
   announce(
     measureMode
       ? 'Tape-Measure mode enabled. Drag on canvas to measure (hold Shift to snap angles).'
@@ -2164,7 +2172,7 @@ function toggleTracePanel(force = null) {
   tracePanelEl.hidden = !nextOpen;
   const vmBtn = document.getElementById('vm-toggle-trace');
   if (vmBtn) vmBtn.setAttribute('aria-pressed', String(nextOpen));
-  window.dispatchEvent(new CustomEvent('skyline-ui-sync'));
+  ribbon?.renderTrace(nextOpen);
 }
 
 const inputTraceFile = document.getElementById('input-trace-file');
@@ -2275,41 +2283,42 @@ function openCommandPalette() {
   dialogs.openCommandPalette(list);
 }
 
-window.__skylineStartTour = () => quickTour.start();
-window.__skylineResetWindows = resetWindowLayout;
-window.__skylineToggleFps = toggleFpsCounter;
-window.__skylineToggleAllPanelsMode = toggleAllPanelsMode;
-window.__skylineGetPanelsModeLabel = getPanelsModeLabel;
-window.__skylineOpenShortcuts = () => dialogs.openShortcuts(DEFAULT_KEYBINDINGS);
-window.__skylineOpenPalette = openCommandPalette;
-window.__skylineTimeline = {
-  undo: undoTimeline,
-  redo: redoTimeline,
-  canUndo: () => timeline.canUndo(),
-  canRedo: () => timeline.canRedo(),
-  getEntries: () => timeline.getEntries(),
-};
-window.__skylineClipboard = {
-  copy: () => copyBuildingByKey(selectedBuildingKey),
-  cut: () => cutBuildingByKey(selectedBuildingKey),
-  paste: (worldX = null) => pasteBuildingFromClipboard(worldX),
-  hasClipboard: () => commands.hasClipboard(),
-  getClipboard: () => commands.getClipboard(),
-};
-window.__skylineVisualExport = {
-  exportBuildingPng: () => exportSelectedBuildingPng(),
-  exportBuildingSvg: () => exportSelectedBuildingSvg(),
-  exportSkylineMapPng: () => exportSkylineMapPng(),
-};
-window.__skylineDrafting = {
-  toggleMeasure: toggleMeasureMode,
-  isMeasureActive: () => measureMode,
-  clearMeasurement: () => {
-    activeMeasurement = null;
-    requestRender();
-  },
-  toggleTracePanel,
-};
+if (isRibbonUi) {
+  ribbon = createRibbonController({
+    files: filesUI,
+    editor: editorActions,
+    generator: generatorUI,
+    tooltips: tooltipController,
+    changePrefs: settingsUI.changePrefs,
+    openSettings,
+    openAbout: () => dialogs.openChangelog(),
+    openShortcuts: () => dialogs.openShortcuts(DEFAULT_KEYBINDINGS),
+    startTour: () => quickTour.start(),
+    undo: undoTimeline,
+    redo: redoTimeline,
+    copy: () => copyBuildingByKey(selectedBuildingKey),
+    cut: () => cutBuildingByKey(selectedBuildingKey),
+    paste: () => pasteBuildingFromClipboard(),
+    requestClearAll,
+    requestRandomize,
+    requestRestoreDefault,
+    openGenerator: () => {
+      setWindowOpen('sidebar', true);
+      setSidebarTab('generate');
+    },
+    toggleSidebar: () => setWindowOpen('sidebar', !panelState.sidebarOpen),
+    toggleEditor: () => setWindowOpen('editor', !panelState.editorOpen),
+    toggleWindowMode,
+    toggleAllPanelsMode,
+    resetWindowLayout,
+    toggleFpsCounter,
+    toggleMeasureMode,
+    toggleTracePanel,
+    exportBuildingPng: () => exportSelectedBuildingPng().catch(() => announce('Could not export the building PNG.')),
+    exportBuildingSvg: () => exportSelectedBuildingSvg(),
+    exportMapPng: () => exportSkylineMapPng().catch(() => announce('Could not export the skyline PNG.')),
+  });
+}
 
 document.getElementById('btn-undo-top')?.addEventListener('click', undoTimeline);
 document.getElementById('btn-redo-top')?.addEventListener('click', redoTimeline);
@@ -2322,15 +2331,6 @@ document.getElementById('btn-paste-top')?.addEventListener('click', () => pasteB
 document.getElementById('btn-cut-building')?.addEventListener('click', () => cutBuildingByKey(selectedBuildingKey));
 document.getElementById('btn-copy-building')?.addEventListener('click', () => copyBuildingByKey(selectedBuildingKey));
 document.getElementById('btn-paste-building')?.addEventListener('click', () => pasteBuildingFromClipboard(null));
-
-window.addEventListener('skyline-clipboard-change', (e) => {
-  const { hasClipboard, atLimit } = e.detail || {};
-  const disabled = !hasClipboard || atLimit;
-  const btnPaste = document.getElementById('btn-paste-building');
-  const btnPasteTop = document.getElementById('btn-paste-top');
-  if (btnPaste) btnPaste.disabled = disabled;
-  if (btnPasteTop) btnPasteTop.disabled = disabled;
-});
 
 function nudgeSelectedX(deltaM) {
   if (!selectedBuildingKey) return;
@@ -2352,7 +2352,7 @@ function cycleSelection(step) {
 const keybindings = createKeybindingManager({
   onAction: (action) => {
     switch (action) {
-      case 'save-now': document.getElementById('btn-save-now')?.click(); break;
+      case 'save-now': filesUI.save(); break;
       case 'undo': undoTimeline(); break;
       case 'redo': redoTimeline(); break;
       case 'command-palette': openCommandPalette(); break;

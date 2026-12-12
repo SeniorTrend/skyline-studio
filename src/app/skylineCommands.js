@@ -56,9 +56,15 @@ export function createSkylineCommands({ store, uiPrefs }) {
     return { ok: true, removed: src };
   }
 
+  function getBuildingAvailability() {
+    const count = store.getAll().length;
+    const atLimit = count >= LIMITS.MAX_BUILDINGS_PER_SAVE;
+    return { count, atLimit, canPaste: hasClipboard() && !atLimit };
+  }
+
   function pasteBuilding({ worldX = null, rng = Math.random } = {}) {
     if (!clipboard?.snapshot) return { ok: false, reason: 'empty', building: null };
-    if (store.getAll().length >= LIMITS.MAX_BUILDINGS_PER_SAVE) {
+    if (getBuildingAvailability().atLimit) {
       return { ok: false, reason: 'cap_reached', building: null };
     }
     const snap = clipboard.snapshot;
@@ -157,7 +163,7 @@ export function createSkylineCommands({ store, uiPrefs }) {
   }
 
   function addRandomBuilding(worldX = null, rng = Math.random) {
-    if (store.getAll().length >= LIMITS.MAX_BUILDINGS_PER_SAVE) {
+    if (getBuildingAvailability().atLimit) {
       return { ok: false, reason: 'cap_reached', building: null };
     }
     const targetHeight = roundTo(70 + rng() * 230, 0);
@@ -258,6 +264,7 @@ export function createSkylineCommands({ store, uiPrefs }) {
     pasteBuilding,
     getClipboard,
     hasClipboard,
+    getBuildingAvailability,
     clearClipboard,
   };
 }

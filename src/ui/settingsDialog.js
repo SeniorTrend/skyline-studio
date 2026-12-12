@@ -155,9 +155,10 @@ export function createSettingsDialogController({
   });
 
   return {
+    changePrefs: onChangePrefs,
     open(prefs, systemIsDark) {
       sync(prefs, systemIsDark);
-      dialogEl.showModal();
+      if (!dialogEl.open) dialogEl.showModal();
     },
     sync,
   };

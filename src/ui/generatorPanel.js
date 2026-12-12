@@ -18,7 +18,23 @@ export function createGeneratorPanelController({
   btnNewSeed,
   btnGenerate,
   onGenerate,
+  onDraftChange = () => {},
 }) {
+  // Both editor surfaces edit the same draft. Only Generate commits it.
+  let draft = {};
+  function edit(field, value) {
+    draft = { ...draft, [field]: value };
+    onDraftChange(draft);
+  }
+
+  for (const [field, input] of Object.entries({
+    count: inputCountNum, distribution: inputDist, minHeight: inputMinH,
+    maxHeight: inputMaxH, mean: inputMean, stdDev: inputStdDev, seed: inputSeed,
+  })) {
+    input.addEventListener(input === inputDist ? 'change' : 'input', () => edit(field, input.value));
+  }
+  inputTwoLayers.addEventListener('change', () => edit('includeBackgroundLayer', inputTwoLayers.checked));
+
   function syncDistVisibility() {
     normalParamsRow.hidden = inputDist.value !== 'normal';
   }
@@ -32,6 +48,7 @@ export function createGeneratorPanelController({
       LIMITS.MAX_RANDOM_COUNT
     );
     inputCountNum.value = String(val);
+    edit('count', val);
     inputCountRange.setAttribute('aria-valuetext', `${val} buildings`);
     syncRangeVisual(inputCountRange);
   });
@@ -48,29 +65,21 @@ export function createGeneratorPanelController({
 
   btnNewSeed.addEventListener('click', () => {
     inputSeed.value = generateRandomSeedString();
+    edit('seed', inputSeed.value);
   });
 
   function readConfig() {
-    return normalizeRandomConfig(
-      {
-        count: inputCountNum.value,
-        minHeight: inputMinH.value,
-        maxHeight: inputMaxH.value,
-        distribution: inputDist.value,
-        mean: inputMean.value,
-        stdDev: inputStdDev.value,
-        includeBackgroundLayer: Boolean(inputTwoLayers.checked),
-        seed: inputSeed.value,
-      },
-      generateRandomSeedString()
-    );
+    return normalizeRandomConfig(draft, generateRandomSeedString());
   }
 
-  btnGenerate.addEventListener('click', () => {
+  function generate() {
     onGenerate(readConfig());
-  });
+  }
+  btnGenerate.addEventListener('click', generate);
 
   function syncFromConfig(config) {
+    draft = { ...config };
+    onDraftChange(draft);
     inputCountRange.value = String(config.count);
     inputCountRange.setAttribute('aria-valuetext', `${config.count} buildings`);
     syncRangeVisual(inputCountRange);
@@ -88,5 +97,9 @@ export function createGeneratorPanelController({
   return {
     syncFromConfig,
     readConfig,
+    generate,
+    updateDraft(patch) {
+      syncFromConfig({ ...draft, ...patch });
+    },
   };
 }

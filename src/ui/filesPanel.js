@@ -110,7 +110,7 @@ export function createFilesPanelController({
     }
   });
 
-  btnExportJson?.addEventListener('click', () => {
+  function exportJson() {
     closeExportMenu();
     const save = callbacks.getFreshActiveSave();
     const json = exportSavefileToJson(save);
@@ -119,9 +119,10 @@ export function createFilesPanelController({
       `${slugifyFilename(save.name)}.json`
     );
     callbacks.onAnnounce(`Exported ${save.name} as JSON.`);
-  });
+  }
+  btnExportJson?.addEventListener('click', exportJson);
 
-  btnExportXml?.addEventListener('click', () => {
+  function exportXml() {
     closeExportMenu();
     const save = callbacks.getFreshActiveSave();
     const xml = exportSavefileToXml(save);
@@ -130,15 +131,17 @@ export function createFilesPanelController({
       `${slugifyFilename(save.name)}.xml`
     );
     callbacks.onAnnounce(`Exported ${save.name} as XML.`);
-  });
+  }
+  btnExportXml?.addEventListener('click', exportXml);
 
-  btnExportZip?.addEventListener('click', () => {
+  function exportZip() {
     closeExportMenu();
     const ws = callbacks.getFreshWorkspace();
     const zipBytes = exportWorkspaceToZipBytes(ws);
     triggerDownload(new Blob([zipBytes], { type: 'application/zip' }), 'skyline-workspace.zip');
     callbacks.onAnnounce(`Exported workspace ZIP with ${ws.saves.length} savefiles.`);
-  });
+  }
+  btnExportZip?.addEventListener('click', exportZip);
 
   function doExportSelectedZip() {
     closeExportMenu();
@@ -173,11 +176,12 @@ export function createFilesPanelController({
     callbacks.onDeleteSaves?.(keys);
   });
 
-  btnImportJson?.addEventListener('click', () => {
+  function importJson() {
     showImportDiagnostic('');
     inputImportFile.value = '';
     inputImportFile.click();
-  });
+  }
+  btnImportJson?.addEventListener('click', importJson);
 
   inputImportFile?.addEventListener('change', async () => {
     const file = inputImportFile.files?.[0];
@@ -297,6 +301,13 @@ export function createFilesPanelController({
 
   return {
     render,
+    save: callbacks.onSaveNow,
+    createBlank: callbacks.onCreateBlank,
+    clone: callbacks.onCloneCurrent,
+    exportJson,
+    exportXml,
+    exportZip,
+    importJson,
     setStatus(text) {
       if (saveStatusEl) saveStatusEl.textContent = text;
     },

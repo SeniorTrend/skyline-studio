@@ -1,7 +1,7 @@
 // Structure tab controller for the Building Editor:
 // Owns Roof Bulkhead, Floor Zones (Roof -> Base), and per-zone / Lobby width & alignment inside Site Width.
 
-import { LIMITS } from '../../constants.js';
+import { BULKHEAD_ALIGNMENT, LIMITS } from '../../constants.js';
 import {
   computeStructureMetrics,
   getBulkheadRect,
@@ -98,13 +98,13 @@ export function createStructureTabController({
   inputBhOffset.addEventListener('blur', () => callbacks.onSync());
 
   btnBhLeft.addEventListener('click', () => {
-    if (getCurrentBuildingKey()) callbacks.onUpdate({ bulkhead: { offsetRatio: 0.08 } });
+    if (getCurrentBuildingKey()) callbacks.onUpdate({ bulkhead: { offsetRatio: BULKHEAD_ALIGNMENT.left } });
   });
   btnBhCenter.addEventListener('click', () => {
-    if (getCurrentBuildingKey()) callbacks.onUpdate({ bulkhead: { offsetRatio: 0.5 } });
+    if (getCurrentBuildingKey()) callbacks.onUpdate({ bulkhead: { offsetRatio: BULKHEAD_ALIGNMENT.center } });
   });
   btnBhRight.addEventListener('click', () => {
-    if (getCurrentBuildingKey()) callbacks.onUpdate({ bulkhead: { offsetRatio: 0.92 } });
+    if (getCurrentBuildingKey()) callbacks.onUpdate({ bulkhead: { offsetRatio: BULKHEAD_ALIGNMENT.right } });
   });
 
   if (inputBhApex) {

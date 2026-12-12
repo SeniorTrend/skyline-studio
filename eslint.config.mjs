@@ -16,6 +16,22 @@ export default [
     },
   },
   sonarjs.configs.recommended,
+  {
+    files: ['src/ui/ribbon.js'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'CallExpression[callee.property.name=/^(click|dispatchEvent)$/]',
+          message: 'Invoke the shared command directly.',
+        },
+        {
+          selector: 'NewExpression[callee.name="MutationObserver"]',
+          message: 'Render Ribbon state from the application model.',
+        },
+      ],
+    },
+  },
   ...tseslint.configs.recommended.map((cfg) => ({
     ...cfg,
     files: ['**/*.ts', '**/*.mts'],

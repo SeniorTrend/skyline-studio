@@ -1,12 +1,31 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { LIMITS } from '../src/constants.js';
 import { createBuildingStore, createSeededRng } from '../src/model.js';
 import { createUiPrefsStore } from '../src/uiPrefs.js';
 import { createSkylineCommands } from '../src/app/skylineCommands.js';
 import { createMockStorage } from './helpers/mockStorage.js';
 
 describe('headless skylineCommands', () => {
+  test('Paste availability follows the whole savefile and clipboard as buildings change', () => {
+    const tower = { key: 'one', name: 'First Tower', x: 0, width: 50, height: 100 };
+    const store = createBuildingStore([tower]);
+    const commands = createSkylineCommands({ store, uiPrefs: createUiPrefsStore(createMockStorage()) });
+    const limit = LIMITS.MAX_BUILDINGS_PER_SAVE;
+    assert.equal(commands.getBuildingAvailability().canPaste, false);
+    commands.copyBuilding(tower.key);
+    assert.deepEqual(commands.getBuildingAvailability(), { count: 1, atLimit: false, canPaste: true });
+
+    store.replaceAll(Array.from({ length: limit }, (_, index) => ({ ...tower, key: String(index) })));
+    assert.deepEqual(commands.getBuildingAvailability(), { count: limit, atLimit: true, canPaste: false });
+    assert.equal(commands.pasteBuilding().reason, 'cap_reached');
+    store.remove('0');
+    assert.equal(commands.getBuildingAvailability().canPaste, true);
+    assert.ok(commands.pasteBuilding({ rng: createSeededRng('last-slot') }).ok);
+    assert.equal(commands.getBuildingAvailability().canPaste, false);
+  });
+
   test('adds, duplicates, rerolls name, and removes buildings without DOM', () => {
     const store = createBuildingStore([]);
     const uiPrefs = createUiPrefsStore(createMockStorage());

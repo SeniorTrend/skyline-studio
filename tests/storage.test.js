@@ -4,14 +4,62 @@ import assert from 'node:assert/strict';
 import { generateRandomSkyline } from '../src/model.js';
 import {
   createWorkspaceStorage,
+  WORKSPACE_STORAGE_KEY,
   exportSavefileToJson,
   exportSavefileToXml,
   exportSelectedSavesToZipBytes,
   exportWorkspaceToZipBytes,
 } from '../src/storage.js';
+import { slugifyFilename } from '../src/storage/exporters.js';
 import { createMockStorage } from './helpers/mockStorage.js';
 
 describe('workspace storage & exports', () => {
+  test('v1 workspace, JSON and XML retain identities and taper membership', () => {
+    const legacy = {
+      activeSaveId: 'district',
+      defaultSaveId: 'district',
+      saves: [{
+        id: 'district',
+        name: 'District',
+        buildings: [{
+          id: 'tower',
+          name: 'Tower',
+          width: 40,
+          taperGroups: [{ id: 'set-a' }],
+          zones: [
+            { id: 'base', kind: 'lobby', floors: 1 },
+            { id: 'upper', kind: 'occupied', floors: 10, taperGroupId: 'set-a' },
+          ],
+        }],
+      }],
+    };
+    const backing = createMockStorage({ [WORKSPACE_STORAGE_KEY]: JSON.stringify(legacy) });
+    const workspace = createWorkspaceStorage(backing);
+    const save = workspace.getActiveSave();
+    assert.equal(save.key, 'district');
+    assert.equal(save.buildings[0].key, 'tower');
+    assert.equal(save.buildings[0].zones[1].taperGroupKey, 'set-a');
+    assert.equal(save.buildings[0].taperGroups[0].key, 'set-a');
+    workspace.persist();
+    const stored = JSON.parse(backing.getItem(WORKSPACE_STORAGE_KEY));
+    assert.equal(stored.defaultSaveId, 'district');
+    assert.equal(stored.saves[0].id, 'district');
+    const json = exportSavefileToJson(save);
+    const tower = JSON.parse(json).buildings[0];
+    assert.equal(tower.id, 'tower');
+    assert.equal(tower.zones[1].id, 'upper');
+    assert.equal(tower.zones[1].taperGroupId, 'set-a');
+    assert.equal('key' in tower, false);
+    assert.equal('accession' in tower, false);
+    assert.match(exportSavefileToXml(save), /taperGroupId="set-a"/);
+    assert.equal(workspace.importSaveFromJsonText(json).buildings[0].key, 'tower');
+  });
+
+  test('filename slugs collapse separator runs and strip both edges', () => {
+    assert.equal(slugifyFilename(' --North / South--- '), 'north-south');
+    assert.equal(slugifyFilename('-'.repeat(10000)), 'skyline');
+  });
+
   test('multi-savefile lifecycle, autosave default, and default-save promotion', () => {
     const mockStorage = createMockStorage();
 
@@ -23,11 +71,11 @@ describe('workspace storage & exports', () => {
       name: 'Night Study & Towers',
       buildings: generateRandomSkyline({ count: 6, seed: '123456789' }),
     });
-    assert.equal(ws1.getWorkspace().activeSaveId, second.id);
-    assert.equal(ws1.getWorkspace().defaultSaveId, second.id);
+    assert.equal(ws1.getWorkspace().activeSaveKey, second.key);
+    assert.equal(ws1.getWorkspace().defaultSaveKey, second.key);
 
     const wsReloaded = createWorkspaceStorage(mockStorage);
-    assert.equal(wsReloaded.getActiveSave().id, second.id);
+    assert.equal(wsReloaded.getActiveSave().key, second.key);
     assert.equal(wsReloaded.getActiveSave().name, 'Night Study & Towers');
     assert.equal(wsReloaded.getActiveSave().buildings.length, 6);
   });
@@ -83,23 +131,23 @@ describe('workspace storage & exports', () => {
     const ws = createWorkspaceStorage(mockStorage);
     const s2 = ws.createSave({ name: 'Alpha Tower', buildings: [] });
     const s3 = ws.createSave({ name: 'Beta District', buildings: [] });
-    const idsBefore = ws.getWorkspace().saves.map((s) => s.id);
+    const idsBefore = ws.getWorkspace().saves.map((s) => s.key);
     assert.equal(idsBefore.length, 3);
 
     // Reorder s3 to index 0
-    assert.equal(ws.reorderSave(s3.id, 0), true);
-    assert.equal(ws.getWorkspace().saves[0].id, s3.id);
+    assert.equal(ws.reorderSave(s3.key, 0), true);
+    assert.equal(ws.getWorkspace().saves[0].key, s3.key);
 
     // Selective ZIP export containing only s2 and s3
-    const selZip = exportSelectedSavesToZipBytes(ws.getWorkspace(), [s2.id, s3.id]);
+    const selZip = exportSelectedSavesToZipBytes(ws.getWorkspace(), [s2.key, s3.key]);
     const zipText = new TextDecoder().decode(selZip);
     assert.ok(zipText.includes('saves/alpha-tower.json'));
     assert.ok(zipText.includes('saves/beta-district.json'));
     assert.ok(!zipText.includes('saves/default-skyline.json'));
 
     // Batch delete all saves still preserves a fallback Default Skyline savefile
-    const allIds = ws.getWorkspace().saves.map((s) => s.id);
-    ws.deleteSaves(allIds);
+    const allKeys = ws.getWorkspace().saves.map((s) => s.key);
+    ws.deleteSaves(allKeys);
     assert.equal(ws.getWorkspace().saves.length, 1);
     assert.equal(ws.getActiveSave().name, 'Default Skyline');
   });

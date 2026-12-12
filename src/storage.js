@@ -1,3 +1,4 @@
+import { readIdentityFields, writeIdentityFields } from './storage/identityFields.js';
 // Multi-savefile browser storage, configuration persistence, and autosave store.
 
 import { APP_VERSION, LIMITS } from './constants.js';
@@ -33,7 +34,7 @@ export function createDefaultConfig() {
 
 export function serializeBuildingForSave(b) {
   return {
-    id: b.id,
+    key: b.key,
     name: b.name,
     x: b.x,
     width: b.width,
@@ -69,14 +70,14 @@ function normalizeConfig(raw) {
   };
 }
 
-function normalizeSavefile(raw, fallbackId = 'save-1') {
+function normalizeSavefile(raw, fallbackKey = 'save-1') {
   const rawBuildings = Array.isArray(raw?.buildings) ? raw.buildings : [];
   const buildings = rawBuildings
     .slice(0, LIMITS.MAX_BUILDINGS_PER_SAVE)
     .map((b, i) => serializeBuildingForSave(normalizeBuilding(b, `bldg-${i + 1}`)));
 
   return {
-    id: String(raw?.id || fallbackId),
+    key: String(raw?.key || fallbackKey),
     name: String(raw?.name || 'Untitled Skyline').trim() || 'Untitled Skyline',
     updatedAt: String(raw?.updatedAt || new Date().toISOString()),
     buildings,
@@ -97,7 +98,7 @@ export function createWorkspaceStorage(storageAdapter = null) {
   function createInitialWorkspace() {
     const defaultSave = normalizeSavefile(
       {
-        id: 'save-1',
+        key: 'save-1',
         name: 'Default Skyline',
         updatedAt: new Date().toISOString(),
         buildings: createDefaultSkyline(),
@@ -108,8 +109,8 @@ export function createWorkspaceStorage(storageAdapter = null) {
     return {
       schemaVersion: 1,
       appVersion: APP_VERSION,
-      activeSaveId: defaultSave.id,
-      defaultSaveId: defaultSave.id,
+      activeSaveKey: defaultSave.key,
+      defaultSaveKey: defaultSave.key,
       autosave: true,
       saves: [defaultSave],
     };
@@ -120,18 +121,18 @@ export function createWorkspaceStorage(storageAdapter = null) {
     try {
       const raw = backing.getItem(WORKSPACE_STORAGE_KEY);
       if (!raw) return createInitialWorkspace();
-      const parsed = JSON.parse(raw);
+      const parsed = readIdentityFields(JSON.parse(raw));
       if (!parsed || !Array.isArray(parsed.saves) || parsed.saves.length === 0) {
         return createInitialWorkspace();
       }
       const saves = parsed.saves.map((s, i) => normalizeSavefile(s, `save-${i + 1}`));
-      const preferredId = parsed.defaultSaveId || parsed.activeSaveId || saves[0].id;
-      const activeSaveId = saves.some((s) => s.id === preferredId) ? preferredId : saves[0].id;
+      const preferredKey = parsed.defaultSaveKey || parsed.activeSaveKey || saves[0].key;
+      const activeSaveKey = saves.some((s) => s.key === preferredKey) ? preferredKey : saves[0].key;
       return {
         schemaVersion: 1,
         appVersion: APP_VERSION,
-        activeSaveId,
-        defaultSaveId: activeSaveId,
+        activeSaveKey,
+        defaultSaveKey: activeSaveKey,
         autosave: typeof parsed.autosave === 'boolean' ? parsed.autosave : true,
         saves,
       };
@@ -146,16 +147,16 @@ export function createWorkspaceStorage(storageAdapter = null) {
     if (!backing) return false;
     try {
       workspace.appVersion = APP_VERSION;
-      backing.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(workspace));
+      backing.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(writeIdentityFields(workspace)));
       return true;
     } catch {
       return false;
     }
   }
 
-  function nextSaveId() {
+  function nextSaveKey() {
     let n = workspace.saves.length + 1;
-    while (workspace.saves.some((s) => s.id === `save-${n}`)) n += 1;
+    while (workspace.saves.some((s) => s.key === `save-${n}`)) n += 1;
     return `save-${n}`;
   }
 
@@ -164,7 +165,7 @@ export function createWorkspaceStorage(storageAdapter = null) {
   }
 
   function getActiveSave() {
-    return workspace.saves.find((s) => s.id === workspace.activeSaveId) || workspace.saves[0];
+    return workspace.saves.find((s) => s.key === workspace.activeSaveKey) || workspace.saves[0];
   }
 
   function saveActiveSnapshot({ buildings, config }) {
@@ -177,59 +178,59 @@ export function createWorkspaceStorage(storageAdapter = null) {
         buildings,
         config,
       },
-      active.id
+      active.key
     );
     workspace = {
       ...workspace,
-      defaultSaveId: active.id,
-      saves: workspace.saves.map((s) => (s.id === active.id ? normalized : s)),
+      defaultSaveKey: active.key,
+      saves: workspace.saves.map((s) => (s.key === active.key ? normalized : s)),
     };
     persist();
     return normalized;
   }
 
-  function setActiveSave(id) {
-    if (!workspace.saves.some((s) => s.id === id)) return null;
+  function setActiveSave(key) {
+    if (!workspace.saves.some((s) => s.key === key)) return null;
     // Current savefile becomes default savefile automatically
     workspace = {
       ...workspace,
-      activeSaveId: id,
-      defaultSaveId: id,
+      activeSaveKey: key,
+      defaultSaveKey: key,
     };
     persist();
     return getActiveSave();
   }
 
   function createSave({ name, buildings = [], config = createDefaultConfig() } = {}) {
-    const id = nextSaveId();
+    const key = nextSaveKey();
     const save = normalizeSavefile(
       {
-        id,
+        key,
         name: name || `Skyline ${workspace.saves.length + 1}`,
         updatedAt: new Date().toISOString(),
         buildings,
         config,
       },
-      id
+      key
     );
     workspace = {
       ...workspace,
-      activeSaveId: id,
-      defaultSaveId: id,
+      activeSaveKey: key,
+      defaultSaveKey: key,
       saves: [...workspace.saves, save],
     };
     persist();
     return save;
   }
 
-  function renameSave(id, nextName) {
+  function renameSave(key, nextName) {
     const trimmed = String(nextName || '').trim();
     if (!trimmed) return null;
     let updated = null;
     workspace = {
       ...workspace,
       saves: workspace.saves.map((s) => {
-        if (s.id !== id) return s;
+        if (s.key !== key) return s;
         updated = { ...s, name: trimmed, updatedAt: new Date().toISOString() };
         return updated;
       }),
@@ -238,27 +239,27 @@ export function createWorkspaceStorage(storageAdapter = null) {
     return updated;
   }
 
-  function deleteSave(id) {
+  function deleteSave(key) {
     if (workspace.saves.length <= 1) return false;
-    const nextSaves = workspace.saves.filter((s) => s.id !== id);
+    const nextSaves = workspace.saves.filter((s) => s.key !== key);
     if (nextSaves.length === workspace.saves.length) return false;
-    const nextActiveId =
-      workspace.activeSaveId === id ? nextSaves[0].id : workspace.activeSaveId;
+    const nextActiveKey =
+      workspace.activeSaveKey === key ? nextSaves[0].key : workspace.activeSaveKey;
     workspace = {
       ...workspace,
-      activeSaveId: nextActiveId,
-      defaultSaveId: nextActiveId,
+      activeSaveKey: nextActiveKey,
+      defaultSaveKey: nextActiveKey,
       saves: nextSaves,
     };
     persist();
     return true;
   }
 
-  function deleteSaves(ids = []) {
-    const toDelete = new Set(Array.isArray(ids) ? ids : []);
+  function deleteSaves(keys = []) {
+    const toDelete = new Set(Array.isArray(keys) ? keys : []);
     if (toDelete.size === 0) return { deletedCount: 0, recreatedFallback: false };
     const before = workspace.saves.length;
-    const remaining = workspace.saves.filter((s) => !toDelete.has(s.id));
+    const remaining = workspace.saves.filter((s) => !toDelete.has(s.key));
     const deletedCount = before - remaining.length;
     if (deletedCount === 0) return { deletedCount: 0, recreatedFallback: false };
 
@@ -268,21 +269,21 @@ export function createWorkspaceStorage(storageAdapter = null) {
       return { deletedCount, recreatedFallback: true };
     }
 
-    const nextActiveId = remaining.some((s) => s.id === workspace.activeSaveId)
-      ? workspace.activeSaveId
-      : remaining[0].id;
+    const nextActiveKey = remaining.some((s) => s.key === workspace.activeSaveKey)
+      ? workspace.activeSaveKey
+      : remaining[0].key;
     workspace = {
       ...workspace,
-      activeSaveId: nextActiveId,
-      defaultSaveId: nextActiveId,
+      activeSaveKey: nextActiveKey,
+      defaultSaveKey: nextActiveKey,
       saves: remaining,
     };
     persist();
     return { deletedCount, recreatedFallback: false };
   }
 
-  function reorderSave(id, targetIndex) {
-    const idx = workspace.saves.findIndex((s) => s.id === id);
+  function reorderSave(key, targetIndex) {
+    const idx = workspace.saves.findIndex((s) => s.key === key);
     if (idx === -1) return false;
     const clampedTarget = Math.max(0, Math.min(workspace.saves.length - 1, Math.floor(targetIndex)));
     if (clampedTarget === idx) return false;

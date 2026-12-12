@@ -41,21 +41,21 @@ export function createBuildingStore(
     return buildings;
   }
 
-  function getById(id) {
-    return buildings.find((b) => b.id === id) || null;
+  function getByKey(key) {
+    return buildings.find((b) => b.key === key) || null;
   }
 
-  function nextId() {
-    let id = `bldg-${nextSeq++}`;
-    while (buildings.some((b) => b.id === id)) {
-      id = `bldg-${nextSeq++}`;
+  function nextKey() {
+    let key = `bldg-${nextSeq++}`;
+    while (buildings.some((b) => b.key === key)) {
+      key = `bldg-${nextSeq++}`;
     }
-    return id;
+    return key;
   }
 
-  function nextZoneId(building) {
+  function nextZoneKey(building) {
     let n = building.zones.length + 1;
-    while (building.zones.some((z) => z.id === `zone-${n}`)) {
+    while (building.zones.some((z) => z.key === `zone-${n}`)) {
       n += 1;
     }
     return `zone-${n}`;
@@ -69,11 +69,11 @@ export function createBuildingStore(
 
   function add(partial = {}, rng = Math.random) {
     if (buildings.length >= effectiveMax) return null;
-    const id = nextId();
+    const key = nextKey();
     const width = partial.width ?? 44;
     const x = partial.x ?? findSuggestedX();
     const layer = normalizeLayer(partial.layer);
-    const tone = partial.tone ?? DAYTIME_TONES[buildings.length % DAYTIME_TONES.length].id;
+    const tone = partial.tone ?? DAYTIME_TONES[buildings.length % DAYTIME_TONES.length].key;
 
     const existingNames = new Set(buildings.map((b) => b.name));
     const name = partial.name || generateBuildingName({ existingNames, rng });
@@ -89,7 +89,7 @@ export function createBuildingStore(
 
     const building = normalizeBuilding(
       {
-        id,
+        key,
         name,
         x,
         width,
@@ -103,18 +103,18 @@ export function createBuildingStore(
         showZoneDividers: Boolean(partial.showZoneDividers),
         siteWidthLocked: partial.siteWidthLocked !== false,
       },
-      id
+      key
     );
     buildings = [...buildings, building];
     bumpLayer(building.layer);
     return building;
   }
 
-  function update(id, patch) {
+  function update(key, patch) {
     let updated = null;
     let prevLayer = null;
     buildings = buildings.map((b) => {
-      if (b.id !== id) return b;
+      if (b.key !== key) return b;
       prevLayer = b.layer;
       const safePatch = { ...patch };
       // Enforce Site Width Lock (#15, #16): locked allows expanding freely up to 200m,
@@ -124,9 +124,9 @@ export function createBuildingStore(
           safePatch.siteWidthLocked !== undefined
             ? Boolean(safePatch.siteWidthLocked)
             : b.siteWidthLocked !== false;
-        if (isLocked && Array.isArray(b.zoneMetrics) && b.zoneMetrics.length > 0) {
+        if (isLocked && Array.isArray(b.zoneGeometries) && b.zoneGeometries.length > 0) {
           const largestZoneW = Math.max(
-            ...b.zoneMetrics.map((z) => Math.max(z.baseWidth || z.width || 0, z.topWidth || 0))
+            ...b.zoneGeometries.map((z) => Math.max(z.baseWidth || z.width || 0, z.topWidth || 0))
           );
           if (Number(safePatch.width) < largestZoneW) {
             safePatch.width = largestZoneW;
@@ -135,8 +135,8 @@ export function createBuildingStore(
       }
       const mergedBulkhead = safePatch.bulkhead ? { ...b.bulkhead, ...safePatch.bulkhead } : b.bulkhead;
       updated = normalizeBuilding(
-        { ...b, ...safePatch, id: b.id, bulkhead: mergedBulkhead, floors: b.floors },
-        b.id
+        { ...b, ...safePatch, key: b.key, bulkhead: mergedBulkhead, floors: b.floors },
+        b.key
       );
       return updated;
     });
@@ -149,32 +149,29 @@ export function createBuildingStore(
     return updated;
   }
 
-  function addZone(buildingId, zoneSpec = {}, insertIndex = null) {
-    const b = getById(buildingId);
+  function addZone(buildingKey, zoneSpec = {}, insertIndex = null) {
+    const b = getByKey(buildingKey);
     if (!b) return null;
     const kind = ZONE_KINDS.includes(zoneSpec.kind) ? zoneSpec.kind : 'occupied';
-    const label =
-      zoneSpec.label ||
-      (kind === 'mechanical'
-        ? getNextMechanicalZoneLabel(b.zones)
-        : kind === 'lobby'
-          ? 'Lobby'
-          : getNextOccupiedZoneLabel(b.zones));
+    let label = zoneSpec.label;
+    if (!label) {
+      if (kind === 'mechanical') label = getNextMechanicalZoneLabel(b.zones);
+      else if (kind === 'lobby') label = 'Lobby';
+      else label = getNextOccupiedZoneLabel(b.zones);
+    }
 
     const newZone = normalizeZone(
       {
-        id: nextZoneId(b),
+        key: nextZoneKey(b),
         label,
         kind,
         floors: zoneSpec.floors ?? (kind === 'occupied' ? 8 : 1),
-        floorHeight:
-          zoneSpec.floorHeight ??
-          (kind === 'mechanical' ? 6.0 : kind === 'lobby' ? 7.5 : 4.2),
+        floorHeight: zoneSpec.floorHeight ?? { mechanical: 6, lobby: 7.5, occupied: 4.2 }[kind],
         width: zoneSpec.width ?? null,
         offsetRatio: zoneSpec.offsetRatio ?? 0.5,
         taperLeftDeg: zoneSpec.taperLeftDeg ?? 0,
         taperRightDeg: zoneSpec.taperRightDeg ?? 0,
-        taperGroupId: zoneSpec.taperGroupId ?? null,
+        taperGroupKey: zoneSpec.taperGroupKey ?? null,
         followBelow: Boolean(zoneSpec.followBelow),
         dividerMode: zoneSpec.dividerMode ?? 'none',
         mechStyle: zoneSpec.mechStyle ?? MECH_DEFAULTS.STYLE,
@@ -209,20 +206,20 @@ export function createBuildingStore(
     } else {
       nextZones.push(newZone);
     }
-    return update(buildingId, { zones: nextZones });
+    return update(buildingKey, { zones: nextZones });
   }
 
-  function updateZone(buildingId, zoneId, patch) {
-    const b = getById(buildingId);
+  function updateZone(buildingKey, zoneKey, patch) {
+    const b = getByKey(buildingKey);
     if (!b) return null;
     const otherHeight = b.zones.reduce(
-      (sum, z) => (z.id === zoneId ? sum : sum + z.floors * z.floorHeight),
+      (sum, z) => (z.key === zoneKey ? sum : sum + z.floors * z.floorHeight),
       0
     );
     const headroom = Math.max(LIMITS.MIN_ZONE_FLOOR_HEIGHT, LIMITS.MAX_BUILDING_HEIGHT - otherHeight);
 
     const nextZones = b.zones.map((z) => {
-      if (z.id !== zoneId) return z;
+      if (z.key !== zoneKey) return z;
       const mergedPatch = { ...patch };
       // Share barcode span length with centered bar width seamlessly
       if (mergedPatch.barWidthRatio !== undefined && mergedPatch.barcodeSpanRatio === undefined) {
@@ -234,7 +231,7 @@ export function createBuildingStore(
         mergedPatch.barWidthRatio = mergedPatch.barcodeSpanRatio;
       }
       const safePatch = z.kind === 'lobby' ? { ...mergedPatch, kind: 'lobby' } : mergedPatch;
-      const candidate = normalizeZone({ ...z, ...safePatch, id: z.id });
+      const candidate = normalizeZone({ ...z, ...safePatch, key: z.key });
       // Clamp only the edited zone to remaining 1 km headroom so upper zones are never truncated/dropped
       if (candidate.floors * candidate.floorHeight > headroom) {
         if (safePatch.floors !== undefined && safePatch.floorHeight === undefined) {
@@ -265,23 +262,23 @@ export function createBuildingStore(
         nextSiteWidth = requestedW;
       }
     }
-    return update(buildingId, { width: nextSiteWidth, zones: nextZones });
+    return update(buildingKey, { width: nextSiteWidth, zones: nextZones });
   }
 
-  function removeZone(buildingId, zoneId) {
-    const b = getById(buildingId);
+  function removeZone(buildingKey, zoneKey) {
+    const b = getByKey(buildingKey);
     if (!b || b.zones.length <= 1) return null;
-    const target = b.zones.find((z) => z.id === zoneId);
+    const target = b.zones.find((z) => z.key === zoneKey);
     if (!target || target.kind === 'lobby') return null;
-    const nextZones = b.zones.filter((z) => z.id !== zoneId);
+    const nextZones = b.zones.filter((z) => z.key !== zoneKey);
     if (nextZones.length === b.zones.length) return null;
-    return update(buildingId, { zones: nextZones });
+    return update(buildingKey, { zones: nextZones });
   }
 
-  function moveZone(buildingId, zoneId, delta) {
-    const b = getById(buildingId);
+  function moveZone(buildingKey, zoneKey, delta) {
+    const b = getByKey(buildingKey);
     if (!b) return null;
-    const idx = b.zones.findIndex((z) => z.id === zoneId);
+    const idx = b.zones.findIndex((z) => z.key === zoneKey);
     if (idx === -1) return null;
     const targetIdx = idx + delta;
     if (targetIdx < 0 || targetIdx >= b.zones.length) return b;
@@ -291,62 +288,62 @@ export function createBuildingStore(
     const nextZones = [...b.zones];
     const [moved] = nextZones.splice(idx, 1);
     nextZones.splice(targetIdx, 0, moved);
-    return update(buildingId, { zones: nextZones });
+    return update(buildingKey, { zones: nextZones });
   }
 
-  function addTaperGroup(buildingId, spec = {}) {
-    const b = getById(buildingId);
+  function addTaperGroup(buildingKey, spec = {}) {
+    const b = getByKey(buildingKey);
     if (!b) return null;
-    const existingIds = new Set((b.taperGroups || []).map((g) => g.id));
+    const existingKeys = new Set((b.taperGroups || []).map((g) => g.key));
     let n = (b.taperGroups?.length || 0) + 1;
-    let id = spec.id && !existingIds.has(spec.id) ? String(spec.id) : `tg-${n}`;
-    while (existingIds.has(id)) {
+    let key = spec.key && !existingKeys.has(spec.key) ? String(spec.key) : `tg-${n}`;
+    while (existingKeys.has(key)) {
       n += 1;
-      id = `tg-${n}`;
+      key = `tg-${n}`;
     }
-    const nextGroup = normalizeTaperGroup({ ...spec, id }, b.taperGroups?.length || 0);
-    return update(buildingId, {
+    const nextGroup = normalizeTaperGroup({ ...spec, key }, b.taperGroups?.length || 0);
+    return update(buildingKey, {
       taperGroups: [...(b.taperGroups || []), nextGroup],
     });
   }
 
-  function updateTaperGroup(buildingId, groupId, patch) {
-    const b = getById(buildingId);
+  function updateTaperGroup(buildingKey, groupKey, patch) {
+    const b = getByKey(buildingKey);
     if (!b) return null;
     const nextGroups = (b.taperGroups || []).map((g, idx) =>
-      g.id === groupId ? normalizeTaperGroup({ ...g, ...patch, id: g.id }, idx) : g
+      g.key === groupKey ? normalizeTaperGroup({ ...g, ...patch, key: g.key }, idx) : g
     );
-    return update(buildingId, { taperGroups: nextGroups });
+    return update(buildingKey, { taperGroups: nextGroups });
   }
 
-  function removeTaperGroup(buildingId, groupId) {
-    const b = getById(buildingId);
+  function removeTaperGroup(buildingKey, groupKey) {
+    const b = getByKey(buildingKey);
     if (!b) return null;
-    const nextGroups = (b.taperGroups || []).filter((g) => g.id !== groupId);
+    const nextGroups = (b.taperGroups || []).filter((g) => g.key !== groupKey);
     const nextZones = b.zones.map((z) =>
-      z.taperGroupId === groupId ? { ...z, taperGroupId: null } : z
+      z.taperGroupKey === groupKey ? { ...z, taperGroupKey: null } : z
     );
-    return update(buildingId, { taperGroups: nextGroups, zones: nextZones });
+    return update(buildingKey, { taperGroups: nextGroups, zones: nextZones });
   }
 
-  function assignTaperGroupToZones(buildingId, groupId, { includeLobby = false } = {}) {
-    const b = getById(buildingId);
+  function assignTaperGroupToZones(buildingKey, groupKey, { includeLobby = false } = {}) {
+    const b = getByKey(buildingKey);
     if (!b) return null;
-    const targetGroupId = groupId || null;
+    const targetGroupKey = groupKey || null;
     const nextZones = b.zones.map((z) => {
       if (z.kind === 'lobby') {
-        if (includeLobby) return { ...z, taperGroupId: targetGroupId };
-        return z.taperGroupId === targetGroupId ? { ...z, taperGroupId: null } : z;
+        if (includeLobby) return { ...z, taperGroupKey: targetGroupKey };
+        return z.taperGroupKey === targetGroupKey ? { ...z, taperGroupKey: null } : z;
       }
-      return { ...z, taperGroupId: targetGroupId };
+      return { ...z, taperGroupKey: targetGroupKey };
     });
-    return update(buildingId, { zones: nextZones });
+    return update(buildingKey, { zones: nextZones });
   }
 
-  function remove(id) {
-    const target = buildings.find((b) => b.id === id);
+  function remove(key) {
+    const target = buildings.find((b) => b.key === key);
     if (!target) return false;
-    buildings = buildings.filter((b) => b.id !== id);
+    buildings = buildings.filter((b) => b.key !== key);
     bumpLayer(target.layer);
     return true;
   }
@@ -376,7 +373,7 @@ export function createBuildingStore(
 
   return {
     getAll,
-    getById,
+    getByKey,
     add,
     update,
     addZone,

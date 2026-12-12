@@ -13,15 +13,15 @@ import { COPYRIGHT_NOTICE, LICENSE_TEXT } from '../src/license.js';
 describe('v0.8.1 Visual Export & Drafting Tools', () => {
   test('exportBuildingToSvg renders tapered mass + integrated equilateral crown at 1:1 metric scale', () => {
     const b = normalizeBuilding({
-      id: 'exp-1',
+      key: 'exp-1',
       name: 'Equilateral Landmark',
       x: 50,
       width: 60,
       tone: 'aqua-curtain',
       zones: [
-        { id: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 44, offsetRatio: 0.5 },
+        { key: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 44, offsetRatio: 0.5 },
         {
-          id: 'z2',
+          key: 'z2',
           kind: 'occupied',
           floors: 12,
           floorHeight: 4,

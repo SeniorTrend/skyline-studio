@@ -11,14 +11,14 @@ import {
 describe('computeBuildingMetrics (CTBUH-style building information)', () => {
   test('distinguishes architecturalHeight, tip, roof, topFloor, and floor counts with/without mechanical', () => {
     const b = normalizeBuilding({
-      id: 'm-1',
+      key: 'm-1',
       x: 100,
       width: 50,
       zones: [
-        { id: 'z1', kind: 'lobby', floors: 1, floorHeight: 8.0 },
-        { id: 'z2', kind: 'occupied', floors: 10, floorHeight: 4.0 },
-        { id: 'z3', kind: 'mechanical', floors: 2, floorHeight: 6.0 },
-        { id: 'z4', kind: 'occupied', floors: 5, floorHeight: 4.0 },
+        { key: 'z1', kind: 'lobby', floors: 1, floorHeight: 8.0 },
+        { key: 'z2', kind: 'occupied', floors: 10, floorHeight: 4.0 },
+        { key: 'z3', kind: 'mechanical', floors: 2, floorHeight: 6.0 },
+        { key: 'z4', kind: 'occupied', floors: 5, floorHeight: 4.0 },
       ],
       bulkhead: { height: 12.0, width: 20, offsetRatio: 0.5 },
     });
@@ -36,13 +36,13 @@ describe('computeBuildingMetrics (CTBUH-style building information)', () => {
 
   test('ignores mechanical zone at the roof when computing topFloor', () => {
     const b = normalizeBuilding({
-      id: 'm-2',
+      key: 'm-2',
       x: 100,
       width: 40,
       zones: [
-        { id: 'z1', kind: 'lobby', floors: 1, floorHeight: 8.0 },
-        { id: 'z2', kind: 'occupied', floors: 10, floorHeight: 4.0 },
-        { id: 'z3', kind: 'mechanical', floors: 1, floorHeight: 10.0 },
+        { key: 'z1', kind: 'lobby', floors: 1, floorHeight: 8.0 },
+        { key: 'z2', kind: 'occupied', floors: 10, floorHeight: 4.0 },
+        { key: 'z3', kind: 'mechanical', floors: 1, floorHeight: 10.0 },
       ],
       bulkhead: { height: 6.0, width: 14, offsetRatio: 0.5 },
     });
@@ -60,17 +60,17 @@ describe('computeBuildingMetrics (CTBUH-style building information)', () => {
 describe('Site Width lot boundary and per-zone / lobby independent widths', () => {
   test('lobby can be narrower than upper floors (One Taikoo Place undercut) and hit-testing respects narrow lobby', () => {
     const b = normalizeBuilding({
-      id: 'otp-1',
+      key: 'otp-1',
       x: 100,
       width: 60, // Site Width
       zones: [
-        { id: 'z1', kind: 'lobby', floors: 1, floorHeight: 10.0, width: 24, offsetRatio: 0.5 },
-        { id: 'z2', kind: 'occupied', floors: 20, floorHeight: 4.0, width: 60, offsetRatio: 0.5 },
+        { key: 'z1', kind: 'lobby', floors: 1, floorHeight: 10.0, width: 24, offsetRatio: 0.5 },
+        { key: 'z2', kind: 'occupied', floors: 20, floorHeight: 4.0, width: 60, offsetRatio: 0.5 },
       ],
     });
 
-    const lobbyZm = b.zoneMetrics[0];
-    const upperZm = b.zoneMetrics[1];
+    const lobbyZm = b.zoneGeometries[0];
+    const upperZm = b.zoneGeometries[1];
     assert.equal(lobbyZm.width, 24);
     assert.equal(lobbyZm.xLeft, 118); // 100 + (60 - 24) * 0.5
     assert.equal(lobbyZm.xRight, 142);
@@ -81,20 +81,20 @@ describe('Site Width lot boundary and per-zone / lobby independent widths', () =
     // Clicking in the undercut void at ground level (x=105, y=5) misses the building
     assert.equal(hitTestBuildings([b], 105, 5), null);
     // Clicking the recessed lobby core (x=130, y=5) hits
-    assert.equal(hitTestBuildings([b], 130, 5)?.id, 'otp-1');
+    assert.equal(hitTestBuildings([b], 130, 5)?.key, 'otp-1');
     // Clicking the overhanging upper tower (x=105, y=40) hits
-    assert.equal(hitTestBuildings([b], 105, 40)?.id, 'otp-1');
+    assert.equal(hitTestBuildings([b], 105, 40)?.key, 'otp-1');
   });
 
   test('widening Site Width does NOT enlarge existing lobby or zones, while shrinking clamps them', () => {
     const store = createBuildingStore([
       {
-        id: 'site-1',
+        key: 'site-1',
         x: 100,
         width: 50,
         zones: [
-          { id: 'z1', kind: 'lobby', floors: 1, floorHeight: 8.0, width: 30, offsetRatio: 0.5 },
-          { id: 'z2', kind: 'occupied', floors: 15, floorHeight: 4.0, width: 50, offsetRatio: 0.5 },
+          { key: 'z1', kind: 'lobby', floors: 1, floorHeight: 8.0, width: 30, offsetRatio: 0.5 },
+          { key: 'z2', kind: 'occupied', floors: 15, floorHeight: 4.0, width: 50, offsetRatio: 0.5 },
         ],
       },
     ]);
@@ -114,17 +114,17 @@ describe('Site Width lot boundary and per-zone / lobby independent widths', () =
 
   test('legacy buildings without zone.width default each zone to building.width for backward compatibility', () => {
     const legacy = normalizeBuilding({
-      id: 'leg-1',
+      key: 'leg-1',
       x: 200,
       width: 44,
       zones: [
-        { id: 'z1', kind: 'lobby', floors: 1, floorHeight: 8.0 },
-        { id: 'z2', kind: 'occupied', floors: 15, floorHeight: 4.0 },
+        { key: 'z1', kind: 'lobby', floors: 1, floorHeight: 8.0 },
+        { key: 'z2', kind: 'occupied', floors: 15, floorHeight: 4.0 },
       ],
     });
     assert.equal(legacy.zones[0].width, 44);
     assert.equal(legacy.zones[1].width, 44);
-    assert.equal(legacy.zoneMetrics[0].xLeft, 200);
-    assert.equal(legacy.zoneMetrics[0].xRight, 244);
+    assert.equal(legacy.zoneGeometries[0].xLeft, 200);
+    assert.equal(legacy.zoneGeometries[0].xRight, 244);
   });
 });

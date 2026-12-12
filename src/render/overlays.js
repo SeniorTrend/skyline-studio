@@ -96,14 +96,14 @@ export function drawSelectionOverlay(ctx, building, camera, dpr, { showHandles =
   ctx.restore();
 
   // Highlight mechanical zone bands on bracket when present
-  for (const zm of building.zoneMetrics) {
-    if (zm.kind !== 'mechanical') continue;
-    const zTop = worldToScreen(camera, building.x, zm.yTop).y;
-    const zBot = worldToScreen(camera, building.x, zm.yBottom).y;
+  for (const zoneGeometry of building.zoneGeometries) {
+    if (zoneGeometry.kind !== 'mechanical') continue;
+    const zoneTop = worldToScreen(camera, building.x, zoneGeometry.yTop).y;
+    const zBot = worldToScreen(camera, building.x, zoneGeometry.yBottom).y;
     ctx.strokeStyle = '#0f766e';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(dimX, zTop);
+    ctx.moveTo(dimX, zoneTop);
     ctx.lineTo(dimX, zBot);
     ctx.stroke();
   }
@@ -163,21 +163,21 @@ export function drawSelectionOverlay(ctx, building, camera, dpr, { showHandles =
 /**
  * Highlights a specific floor zone on the canvas when selected in the Structure tab (#27).
  */
-export function drawHighlightedZoneOverlay(ctx, building, zoneId, camera, dpr) {
-  if (!building || !zoneId) return;
-  const zm = building.zoneMetrics?.find((z) => z.id === zoneId);
-  if (!zm) return;
-  const bL = worldToScreen(camera, zm.baseLeft ?? zm.xLeft, zm.yBottom);
-  const bR = worldToScreen(camera, zm.baseRight ?? zm.xRight, zm.yBottom);
-  const tL = worldToScreen(camera, zm.topLeft ?? zm.xLeft, zm.yTop);
-  const tR = worldToScreen(camera, zm.topRight ?? zm.xRight, zm.yTop);
+export function drawHighlightedZoneOverlay(ctx, building, zoneKey, camera, dpr) {
+  if (!building || !zoneKey) return;
+  const zoneGeometry = building.zoneGeometries?.find((z) => z.key === zoneKey);
+  if (!zoneGeometry) return;
+  const baseLeft = worldToScreen(camera, zoneGeometry.baseLeft ?? zoneGeometry.xLeft, zoneGeometry.yBottom);
+  const baseRight = worldToScreen(camera, zoneGeometry.baseRight ?? zoneGeometry.xRight, zoneGeometry.yBottom);
+  const topLeft = worldToScreen(camera, zoneGeometry.topLeft ?? zoneGeometry.xLeft, zoneGeometry.yTop);
+  const topRight = worldToScreen(camera, zoneGeometry.topRight ?? zoneGeometry.xRight, zoneGeometry.yTop);
 
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(snapDevicePx(bL.x, dpr), snapDevicePx(bL.y, dpr));
-  ctx.lineTo(snapDevicePx(bR.x, dpr), snapDevicePx(bR.y, dpr));
-  ctx.lineTo(snapDevicePx(tR.x, dpr), snapDevicePx(tR.y, dpr));
-  ctx.lineTo(snapDevicePx(tL.x, dpr), snapDevicePx(tL.y, dpr));
+  ctx.moveTo(snapDevicePx(baseLeft.x, dpr), snapDevicePx(baseLeft.y, dpr));
+  ctx.lineTo(snapDevicePx(baseRight.x, dpr), snapDevicePx(baseRight.y, dpr));
+  ctx.lineTo(snapDevicePx(topRight.x, dpr), snapDevicePx(topRight.y, dpr));
+  ctx.lineTo(snapDevicePx(topLeft.x, dpr), snapDevicePx(topLeft.y, dpr));
   ctx.closePath();
   ctx.fillStyle = 'rgba(37, 99, 235, 0.16)';
   ctx.fill();
@@ -201,24 +201,24 @@ export function drawDualResizeBoxes(ctx, building, camera, dpr) {
 
   ctx.save();
   // 1. Site Bounding Box (dashed amber)
-  const sL = snapDevicePx(siteBl.x, dpr);
-  const sR = snapDevicePx(siteTr.x, dpr);
-  const sT = snapDevicePx(siteTr.y, dpr);
-  const sB = snapDevicePx(siteBl.y, dpr);
+  const siteLeft = snapDevicePx(siteBl.x, dpr);
+  const siteRight = snapDevicePx(siteTr.x, dpr);
+  const siteTop = snapDevicePx(siteTr.y, dpr);
+  const siteBottom = snapDevicePx(siteBl.y, dpr);
   ctx.strokeStyle = '#d97706';
   ctx.lineWidth = 1.5;
   ctx.setLineDash([5, 3]);
-  strokeSnappedRect(ctx, sL, sT, Math.max(1, sR - sL), Math.max(1, sB - sT), dpr);
+  strokeSnappedRect(ctx, siteLeft, siteTop, Math.max(1, siteRight - siteLeft), Math.max(1, siteBottom - siteTop), dpr);
 
   // 2. Building Bulk Bounding Box (solid blue)
-  const bL = snapDevicePx(bulkBl.x, dpr);
-  const bR = snapDevicePx(bulkTr.x, dpr);
+  const baseLeft = snapDevicePx(bulkBl.x, dpr);
+  const baseRight = snapDevicePx(bulkTr.x, dpr);
   const bT = snapDevicePx(bulkTr.y, dpr);
   const bB = snapDevicePx(bulkBl.y, dpr);
   ctx.setLineDash([]);
   ctx.strokeStyle = '#1d4ed8';
   ctx.lineWidth = 1.75;
-  strokeSnappedRect(ctx, bL, bT, Math.max(1, bR - bL), Math.max(1, bB - bT), dpr);
+  strokeSnappedRect(ctx, baseLeft, bT, Math.max(1, baseRight - baseLeft), Math.max(1, bB - bT), dpr);
 
   // Compact Site & Bulk readout pill above the roof
   const label = `Site: ${struct.siteWidth.toFixed(0)} m  ·  Bulk: ${struct.largestStructuralWidth.toFixed(0)} m`;
@@ -226,9 +226,9 @@ export function drawDualResizeBoxes(ctx, building, camera, dpr) {
   const tw = ctx.measureText(label).width;
   const pillW = tw + 16;
   const pillH = 22;
-  const cx = (sL + sR) / 2;
+  const cx = (siteLeft + siteRight) / 2;
   const px = Math.max(CAMERA_LIMITS.RULER_WIDTH_PX + 8, Math.min(camera.viewportWidth - pillW - 8, cx - pillW / 2));
-  const py = Math.max(66, sT - 30);
+  const py = Math.max(66, siteTop - 30);
   drawRoundedRect(ctx, px, py, pillW, pillH, 5);
   ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
   ctx.fill();
@@ -250,10 +250,10 @@ export function drawSmartGuides(ctx, guides, camera, dpr) {
   ctx.lineWidth = 1.25;
   ctx.setLineDash([4, 3]);
   for (const g of guides) {
-    const sx = snapHalfDevicePx(worldToScreen(camera, g.x, 0).x, dpr);
+    const screenX = snapHalfDevicePx(worldToScreen(camera, g.x, 0).x, dpr);
     ctx.beginPath();
-    ctx.moveTo(sx, 54);
-    ctx.lineTo(sx, groundY + 14);
+    ctx.moveTo(screenX, 54);
+    ctx.lineTo(screenX, groundY + 14);
     ctx.stroke();
 
     if (g.label) {
@@ -262,7 +262,7 @@ export function drawSmartGuides(ctx, guides, camera, dpr) {
       ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
       const w = ctx.measureText(g.label).width + 10;
       const h = 18;
-      const lx = Math.max(CAMERA_LIMITS.RULER_WIDTH_PX + 4, sx - w / 2);
+      const lx = Math.max(CAMERA_LIMITS.RULER_WIDTH_PX + 4, screenX - w / 2);
       const ly = Math.min(camera.viewportHeight - 24, groundY + 18);
       drawRoundedRect(ctx, lx, ly, w, h, 4);
       ctx.fillStyle = '#db2777';

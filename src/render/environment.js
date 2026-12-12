@@ -65,14 +65,14 @@ export function drawElevationGrid(ctx, W, H, camera, metrics, dpr, isDusk) {
   ctx.save();
   ctx.lineWidth = 1 / dpr;
 
-  for (let elev = minElev; elev <= maxElev; elev += 50) {
-    if (elev <= 0) continue;
-    const screenY = worldToScreen(camera, 0, elev).y;
+  for (let elevation = minElev; elevation <= maxElev; elevation += 50) {
+    if (elevation <= 0) continue;
+    const screenY = worldToScreen(camera, 0, elevation).y;
     if (screenY < -2 || screenY > H + 2) continue;
 
     const y = snapHalfDevicePx(screenY, dpr);
-    const isMajor = elev % 100 === 0;
-    const isEnvelopeCap = elev === 300 || elev === 1000;
+    const isMajor = elevation % 100 === 0;
+    const isEnvelopeCap = elevation === 300 || elevation === 1000;
 
     ctx.beginPath();
     if (isEnvelopeCap) {
@@ -80,9 +80,9 @@ export function drawElevationGrid(ctx, W, H, camera, metrics, dpr, isDusk) {
       ctx.strokeStyle = isDusk ? 'rgba(147, 197, 253, 0.32)' : 'rgba(37, 99, 235, 0.22)';
     } else {
       ctx.setLineDash([]);
-      ctx.strokeStyle = isDusk
-        ? (isMajor ? 'rgba(203, 213, 225, 0.14)' : 'rgba(203, 213, 225, 0.06)')
-        : (isMajor ? 'rgba(42, 68, 98, 0.12)' : 'rgba(42, 68, 98, 0.055)');
+      const major = isDusk ? 'rgba(203, 213, 225, 0.14)' : 'rgba(42, 68, 98, 0.12)';
+      const minor = isDusk ? 'rgba(203, 213, 225, 0.06)' : 'rgba(42, 68, 98, 0.055)';
+      ctx.strokeStyle = isMajor ? major : minor;
     }
     ctx.moveTo(startX, y);
     ctx.lineTo(W, y);
@@ -129,30 +129,34 @@ export function drawGroundPlane(ctx, W, H, camera, metrics, groundY, dpr, isDusk
   ctx.textBaseline = 'top';
   ctx.lineWidth = 1 / dpr;
 
-  for (let wx = firstTick; wx <= lastTick; wx += step) {
-    const sx = worldToScreen(camera, wx, 0).x;
-    if (sx < CAMERA_LIMITS.RULER_WIDTH_PX + 8 || sx > W - 8) continue;
+  for (let worldX = firstTick; worldX <= lastTick; worldX += step) {
+    const screenX = worldToScreen(camera, worldX, 0).x;
+    if (screenX < CAMERA_LIMITS.RULER_WIDTH_PX + 8 || screenX > W - 8) continue;
 
-    const isMajor = wx % 100 === 0;
-    const x = snapHalfDevicePx(sx, dpr);
-    const tickLen = isMajor ? 8 : 4;
+    const isMajor = worldX % 100 === 0;
+    const x = snapHalfDevicePx(screenX, dpr);
+    const tickLength = isMajor ? 8 : 4;
 
-    ctx.strokeStyle = isDusk
-      ? (isMajor ? 'rgba(148, 163, 184, 0.55)' : 'rgba(148, 163, 184, 0.25)')
-      : (isMajor ? 'rgba(56, 73, 92, 0.55)' : 'rgba(56, 73, 92, 0.28)');
+    const major = isDusk ? 'rgba(148, 163, 184, 0.55)' : 'rgba(56, 73, 92, 0.55)';
+    const minor = isDusk ? 'rgba(148, 163, 184, 0.25)' : 'rgba(56, 73, 92, 0.28)';
+    ctx.strokeStyle = isMajor ? major : minor;
     ctx.beginPath();
     ctx.moveTo(x, groundY + 1);
-    ctx.lineTo(x, groundY + 1 + tickLen);
+    ctx.lineTo(x, groundY + 1 + tickLength);
     ctx.stroke();
 
-    if (isMajor || camera.zoom >= 1.65) {
-      ctx.fillStyle = isDusk
-        ? (isMajor ? '#9aaec4' : '#71849a')
-        : (isMajor ? '#47596b' : '#6b7c8f');
-      ctx.fillText(`${wx}m`, sx, groundY + 11);
-    }
+    drawGroundLabel(worldX, screenX, isMajor);
   }
   ctx.restore();
+
+  function drawGroundLabel(worldX, screenX, isMajor) {
+    if (isMajor || camera.zoom >= 1.65) {
+      const majorLabel = isDusk ? '#9aaec4' : '#47596b';
+      const minorLabel = isDusk ? '#71849a' : '#6b7c8f';
+      ctx.fillStyle = isMajor ? majorLabel : minorLabel;
+      ctx.fillText(`${worldX}m`, screenX, groundY + 11);
+    }
+  }
 }
 
 export function drawElevationRuler(ctx, H, camera, metrics, pointerWorld, dpr, isDusk = false) {
@@ -178,37 +182,7 @@ export function drawElevationRuler(ctx, H, camera, metrics, pointerWorld, dpr, i
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
 
-  for (let elev = minElev; elev <= maxElev; elev += minorStep) {
-    const sy = worldToScreen(camera, 0, elev).y;
-    if (sy < 54 || sy > H - 6) continue;
-
-    const is100 = elev % 100 === 0;
-    const is50 = elev % 50 === 0;
-    const is25 = elev % 25 === 0;
-    const y = snapHalfDevicePx(sy, dpr);
-
-    let tickLen = 4;
-    if (is100) tickLen = 11;
-    else if (is50) tickLen = 8;
-    else if (is25 && camera.zoom >= 1.35) tickLen = 6;
-    else if (camera.zoom < 1.35 && elev % 20 !== 0) continue;
-
-    ctx.strokeStyle = isDusk
-      ? (is100 ? '#8a9db5' : is50 ? '#5c6f85' : '#3d4c5e')
-      : (is100 ? '#3f5368' : is50 ? '#64798f' : '#96a8ba');
-    ctx.lineWidth = 1 / dpr;
-    ctx.beginPath();
-    ctx.moveTo(rulerW - tickLen, y);
-    ctx.lineTo(rulerW, y);
-    ctx.stroke();
-
-    if (is100 || (is50 && (camera.zoom >= 1.15 || elev <= 300))) {
-      ctx.fillStyle = isDusk
-        ? (elev === 300 || elev === 1000 ? '#60a5fa' : is100 ? '#cbd5e1' : '#8596ab')
-        : (elev === 300 || elev === 1000 ? '#1d4ed8' : is100 ? '#2f4154' : '#64768a');
-      ctx.fillText(elev === 1000 ? '1km' : `${elev}m`, rulerW - 14, sy);
-    }
-  }
+  drawElevationTicks();
 
   // Live cursor elevation indicator on ruler
   if (pointerWorld && pointerWorld.y >= 0 && pointerWorld.y <= 1500) {
@@ -227,4 +201,52 @@ export function drawElevationRuler(ctx, H, camera, metrics, pointerWorld, dpr, i
   }
 
   ctx.restore();
+
+  function getTickLength(elevation, is100, is50, is25) {
+    let tickLength = 4;
+    if (is100) tickLength = 11;
+    else if (is50) tickLength = 8;
+    else if (is25 && camera.zoom >= 1.35) tickLength = 6;
+    else if (camera.zoom < 1.35 && elevation % 20 !== 0) return 0;
+    return tickLength;
+  }
+
+  function setTickStroke(is100, is50) {
+    if (is100) ctx.strokeStyle = isDusk ? '#8a9db5' : '#3f5368';
+    else if (is50) ctx.strokeStyle = isDusk ? '#5c6f85' : '#64798f';
+    else ctx.strokeStyle = isDusk ? '#3d4c5e' : '#96a8ba';
+  }
+
+  function drawElevationLabel(elevation, screenY, is100, is50) {
+    if (is100 || (is50 && (camera.zoom >= 1.15 || elevation <= 300))) {
+      if (elevation === 300 || elevation === 1000) ctx.fillStyle = isDusk ? '#60a5fa' : '#1d4ed8';
+      else if (is100) ctx.fillStyle = isDusk ? '#cbd5e1' : '#2f4154';
+      else ctx.fillStyle = isDusk ? '#8596ab' : '#64768a';
+      ctx.fillText(elevation === 1000 ? '1km' : `${elevation}m`, rulerW - 14, screenY);
+    }
+  }
+
+  function drawElevationTicks() {
+    for (let elevation = minElev; elevation <= maxElev; elevation += minorStep) {
+      const screenY = worldToScreen(camera, 0, elevation).y;
+      if (screenY < 54 || screenY > H - 6) continue;
+
+      const is100 = elevation % 100 === 0;
+      const is50 = elevation % 50 === 0;
+      const is25 = elevation % 25 === 0;
+      const y = snapHalfDevicePx(screenY, dpr);
+
+      const tickLength = getTickLength(elevation, is100, is50, is25);
+      if (!tickLength) continue;
+
+      setTickStroke(is100, is50);
+      ctx.lineWidth = 1 / dpr;
+      ctx.beginPath();
+      ctx.moveTo(rulerW - tickLength, y);
+      ctx.lineTo(rulerW, y);
+      ctx.stroke();
+
+      drawElevationLabel(elevation, screenY, is100, is50);
+    }
+  }
 }

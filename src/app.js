@@ -6,11 +6,6 @@ import { APP_VERSION, CAMERA_LIMITS, LIMITS } from './constants.js';
 import {
   clamp,
   createBuildingStore,
-  createDefaultZonesForTarget,
-  extractZoneTemplate,
-  generateRandomSeedString,
-  generateRandomSkyline,
-  resolveInheritedZoneSpec,
   roundTo,
 } from './model.js';
 import { createDefaultSkyline } from './presets.js';
@@ -107,7 +102,7 @@ const store = createBuildingStore(initialSave.buildings);
 let camera = createCamera(1280, 720);
 let hasSavedCamera = Boolean(initialSave.config?.camera);
 let dpr = Math.min(window.devicePixelRatio || 1, 3);
-let selectedId = null;
+let selectedBuildingKey = null;
 let needsRender = false;
 let buildingsVersion = 1;
 
@@ -147,23 +142,23 @@ function getEffectiveBackdrop() {
   return darkUi ? 'dusk' : 'daylight';
 }
 
-function rememberZoneTemplate(buildingId, zone) {
-  commands.rememberZoneTemplate(buildingId, zone);
+function rememberZoneTemplate(buildingKey, zone) {
+  commands.rememberZoneTemplate(buildingKey, zone);
 }
 
-function addInheritedZoneToBuilding(buildingId, kind) {
-  const cur = store.getById(buildingId);
+function addInheritedZoneToBuilding(buildingKey, kind) {
+  const cur = store.getByKey(buildingKey);
   if (!cur) return false;
   if (cur.locked) {
     announce(`${cur.name} is locked. Unlock it before editing.`);
     return false;
   }
-  const result = commands.addInheritedZone(buildingId, kind);
+  const result = commands.addInheritedZone(buildingKey, kind);
   if (!result || !result.building) {
     announce('Height capped at 1000 m ceiling — cannot add another zone.');
     return false;
   }
-  store.update(buildingId, { userEdited: true });
+  store.update(buildingKey, { userEdited: true });
   markBuildingsChanged({ label: `Add ${kind === 'mechanical' ? 'Mechanical' : 'Occupied'} Zone` });
   syncAllViews();
   if (result.widthCapped && result.capWidth) {
@@ -172,7 +167,7 @@ function addInheritedZoneToBuilding(buildingId, kind) {
   return true;
 }
 
-let highlightedZoneId = null;
+let highlightedZoneKey = null;
 let measureMode = false;
 let activeMeasurement = null;
 const traceUnderlay = {
@@ -267,14 +262,14 @@ let isApplyingHistory = false;
 let hasUnsavedManualEdits = false;
 
 function persistTimelineAsync() {
-  const activeId = workspaceStorage.getActiveSave()?.id;
-  if (!activeId) return;
-  historyStorage.save(activeId, timeline.serialize()).catch(() => {});
+  const activeKey = workspaceStorage.getActiveSave()?.key;
+  if (!activeKey) return;
+  historyStorage.save(activeKey, timeline.serialize()).catch(() => {});
 }
 
 async function hydrateTimelineForSave(save) {
-  if (!save?.id) return;
-  const saved = await historyStorage.load(save.id);
+  if (!save?.key) return;
+  const saved = await historyStorage.load(save.key);
   if (saved && timeline.hydrate(saved)) {
     syncTimelineButtons();
     return;
@@ -301,7 +296,7 @@ function applyTimelineResult(res, directionLabel) {
   isApplyingHistory = true;
   try {
     store.replaceAll(res.buildings);
-    if (selectedId && !store.getById(selectedId)) selectedId = null;
+    if (selectedBuildingKey && !store.getByKey(selectedBuildingKey)) selectedBuildingKey = null;
     buildingsVersion += 1;
     scheduleAutosave();
     syncAllViews();
@@ -330,7 +325,7 @@ function markBuildingsChanged({ customized = true, label = 'Edit', recordHistory
     hasUnsavedManualEdits = true;
   }
   if (!isApplyingHistory && recordHistory) {
-    timeline.record(label, store.getAll(), { selectedId });
+    timeline.record(label, store.getAll(), { selectedBuildingKey });
     syncTimelineButtons();
     persistTimelineAsync();
   }
@@ -380,9 +375,9 @@ function drawFrame() {
     camera,
     buildings: store.getAll(),
     buildingsVersion,
-    selectedId,
-    hoveredId: interaction.getHoveredId(),
-    highlightedZoneId,
+    selectedBuildingKey,
+    hoveredBuildingKey: interaction.getHoveredKey(),
+    highlightedZoneKey,
     isResizingWidth: interaction.isResizingWidth(),
     smartGuides: interaction.getSmartGuides(),
     measurement: activeMeasurement,
@@ -417,7 +412,8 @@ function getBottomInset() {
   if (!isMobilePortrait() || (!panelState.sidebarOpen && !panelState.editorOpen)) return 0;
   const activePanel = panelState.editorOpen ? editorUI.panelEl : sidebarPanelEl;
   const h = activePanel.getBoundingClientRect().height;
-  return h > 0 ? h : Math.round(camera.viewportHeight * (panelState.sheetExpanded ? 0.74 : 0.46));
+  if (h > 0) return h;
+  return Math.round(camera.viewportHeight * (panelState.sheetExpanded ? 0.74 : 0.46));
 }
 
 function setSidebarTab(tab, persist = true) {
@@ -433,6 +429,27 @@ function setSidebarTab(tab, persist = true) {
   if (valid === 'generate') {
     generatorUI.syncFromConfig(randomConfig);
   }
+}
+
+function syncPanelLabels(sidebarFloating, editorFloating) {
+  if (btnSidebarMode) {
+    btnSidebarMode.textContent = sidebarFloating ? 'Dock' : 'Float';
+    btnSidebarMode.setAttribute('aria-pressed', String(sidebarFloating));
+  }
+  if (btnEditorMode) {
+    btnEditorMode.textContent = editorFloating ? 'Dock' : 'Float';
+    btnEditorMode.setAttribute('aria-pressed', String(editorFloating));
+  }
+
+  // Sync Classic UI View dropdown menu labels if present
+  const vmSideToggle = document.getElementById('vm-sidebar-toggle');
+  const vmSideMode = document.getElementById('vm-sidebar-mode');
+  const vmEdToggle = document.getElementById('vm-editor-toggle');
+  const vmEdMode = document.getElementById('vm-editor-mode');
+  if (vmSideToggle) vmSideToggle.textContent = panelState.sidebarOpen ? 'Hide' : 'Show';
+  if (vmSideMode) vmSideMode.textContent = sidebarFloating ? 'Dock' : 'Float';
+  if (vmEdToggle) vmEdToggle.textContent = panelState.editorOpen ? 'Hide' : 'Show';
+  if (vmEdMode) vmEdMode.textContent = editorFloating ? 'Dock' : 'Float';
 }
 
 function syncPanelLayout({ shiftMobileCamera = false } = {}) {
@@ -506,24 +523,7 @@ function syncPanelLayout({ shiftMobileCamera = false } = {}) {
   stage.classList.toggle('sheet-open', anySheetOpen);
   stage.classList.toggle('sheet-expanded', anySheetOpen && panelState.sheetExpanded);
 
-  if (btnSidebarMode) {
-    btnSidebarMode.textContent = sidebarFloating ? 'Dock' : 'Float';
-    btnSidebarMode.setAttribute('aria-pressed', String(sidebarFloating));
-  }
-  if (btnEditorMode) {
-    btnEditorMode.textContent = editorFloating ? 'Dock' : 'Float';
-    btnEditorMode.setAttribute('aria-pressed', String(editorFloating));
-  }
-
-  // Sync Classic UI View dropdown menu labels if present
-  const vmSideToggle = document.getElementById('vm-sidebar-toggle');
-  const vmSideMode = document.getElementById('vm-sidebar-mode');
-  const vmEdToggle = document.getElementById('vm-editor-toggle');
-  const vmEdMode = document.getElementById('vm-editor-mode');
-  if (vmSideToggle) vmSideToggle.textContent = panelState.sidebarOpen ? 'Hide' : 'Show';
-  if (vmSideMode) vmSideMode.textContent = sidebarFloating ? 'Dock' : 'Float';
-  if (vmEdToggle) vmEdToggle.textContent = panelState.editorOpen ? 'Hide' : 'Show';
-  if (vmEdMode) vmEdMode.textContent = editorFloating ? 'Dock' : 'Float';
+  syncPanelLabels(sidebarFloating, editorFloating);
 
   if (shiftMobileCamera && mobile) {
     const nextBottom = anySheetOpen ? getBottomInset() : 0;
@@ -542,7 +542,7 @@ function syncAllViews() {
   btnAddBuilding.disabled = atLimit;
   document.getElementById('btn-duplicate').disabled = atLimit;
 
-  const selected = selectedId ? store.getById(selectedId) : null;
+  const selected = selectedBuildingKey ? store.getByKey(selectedBuildingKey) : null;
   const btnCutTop = document.getElementById('btn-cut-top');
   const btnCopyTop = document.getElementById('btn-copy-top');
   const btnPasteTop = document.getElementById('btn-paste-top');
@@ -553,7 +553,7 @@ function syncAllViews() {
   const btnExpBldgSvg = document.getElementById('btn-export-bldg-svg');
   if (btnExpBldgPng) btnExpBldgPng.disabled = !selected;
   if (btnExpBldgSvg) btnExpBldgSvg.disabled = !selected;
-  listUI.render(buildings, selectedId);
+  listUI.render(buildings, selectedBuildingKey);
   editorUI.render(selected);
   requestRender();
   window.dispatchEvent(new CustomEvent('skyline-ui-sync'));
@@ -562,7 +562,8 @@ function syncAllViews() {
 function updateHudReadouts() {
   const metrics = getVisibleWorldMetrics(camera);
   const zoomStr = camera.zoom.toFixed(2);
-  scaleReadout.textContent = `${camera.zoom === 1 ? '1:1' : `${zoomStr}×`} · 1 m = ${zoomStr} px`;
+  const scale = camera.zoom === 1 ? '1:1' : `${zoomStr}×`;
+  scaleReadout.textContent = `${scale} · 1 m = ${zoomStr} px`;
   viewportReadout.textContent = `${Math.round(metrics.widthMeters)} × ${Math.round(metrics.heightMeters)} m`;
 
   zoomSlider.value = String(roundTo(camera.zoom, 2));
@@ -594,10 +595,10 @@ function loadSaveIntoRuntime(save) {
   hasUnsavedManualEdits = false;
   autosave.resetForLoadedSave('Saved');
   store.replaceAll(save.buildings);
-  hydrateTimelineForSave(save);
+  hydrateTimelineForSave(save).catch(() => announce('Could not restore undo history.'));
   randomConfig = { ...save.config.randomConfig };
   generatorUI.syncFromConfig(randomConfig);
-  selectedId = null;
+  selectedBuildingKey = null;
   buildingsVersion += 1;
 
   if (save.config?.camera) {
@@ -611,9 +612,7 @@ function loadSaveIntoRuntime(save) {
   } else {
     reframeDefault();
   }
-  if (selectedId !== id) {
-    highlightedZoneId = null;
-  }
+  highlightedZoneKey = null;
   syncAllViews();
 }
 
@@ -671,7 +670,7 @@ function applyZoom(targetZoom, anchorX, anchorY) {
   const totalLeft = CAMERA_LIMITS.RULER_WIDTH_PX + getLeftInset();
   const usableRight = camera.viewportWidth - getRightInset();
   const bottomInset = getBottomInset();
-  const selected = selectedId ? store.getById(selectedId) : null;
+  const selected = selectedBuildingKey ? store.getByKey(selectedBuildingKey) : null;
 
   let defaultAx = (totalLeft + usableRight) / 2;
   if (selected) {
@@ -688,18 +687,18 @@ function applyZoom(targetZoom, anchorX, anchorY) {
   scheduleAutosave();
 }
 
-function selectBuilding(id, options = {}) {
-  if (selectedId !== id) {
-    highlightedZoneId = null;
+function selectBuilding(key, options = {}) {
+  if (selectedBuildingKey !== key) {
+    highlightedZoneKey = null;
   }
-  selectedId = id;
-  if (id && options.openEditor) {
+  selectedBuildingKey = key;
+  if (key && options.openEditor) {
     panelState.editorOpen = true;
     if (isMobilePortrait()) panelState.sidebarOpen = false;
     syncPanelLayout({ shiftMobileCamera: true });
   }
-  if (id && options.ensureVisible) {
-    const b = store.getById(id);
+  if (key && options.ensureVisible) {
+    const b = store.getByKey(key);
     if (b) {
       const center = worldToScreen(camera, b.x + b.width / 2, b.height / 2);
       const safeLeft = CAMERA_LIMITS.RULER_WIDTH_PX + getLeftInset() + 30;
@@ -724,12 +723,12 @@ function addBuildingAt(worldX = null) {
     return;
   }
   markBuildingsChanged();
-  selectBuilding(res.building.id, { ensureVisible: true, openEditor: true });
+  selectBuilding(res.building.key, { ensureVisible: true, openEditor: true });
   announce(`Added ${res.building.name}, ${res.building.height} meters tall.`);
 }
 
-function duplicateBuildingById(id) {
-  const res = commands.duplicateBuilding(id);
+function duplicateBuildingByKey(key) {
+  const res = commands.duplicateBuilding(key);
   if (!res.ok) {
     if (res.reason === 'cap_reached') {
       announce(`Maximum of ${LIMITS.MAX_BUILDINGS_PER_SAVE} buildings reached.`);
@@ -737,22 +736,22 @@ function duplicateBuildingById(id) {
     return;
   }
   markBuildingsChanged();
-  selectBuilding(res.building.id, { ensureVisible: true, openEditor: true });
+  selectBuilding(res.building.key, { ensureVisible: true, openEditor: true });
   announce(`Duplicated building as ${res.building.name}.`);
 }
 
-function performRemoveBuildingById(id) {
-  const res = commands.removeBuilding(id);
+function performRemoveBuildingByKey(key) {
+  const res = commands.removeBuilding(key);
   if (!res.ok) return;
-  if (selectedId === id) selectedId = null;
-  interaction.clearHoverIf(id);
+  if (selectedBuildingKey === key) selectedBuildingKey = null;
+  interaction.clearHoverIf(key);
   markBuildingsChanged({ label: `Delete ${res.removed.name}` });
   syncAllViews();
   announce(`Removed ${res.removed.name}.`);
 }
 
-function removeBuildingById(id) {
-  const target = store.getById(id);
+function removeBuildingByKey(key) {
+  const target = store.getByKey(key);
   if (!target) return;
   if (target.locked) {
     announce(`${target.name} is locked. Unlock it before deleting.`);
@@ -761,11 +760,11 @@ function removeBuildingById(id) {
   if (target.userEdited) {
     dialogs.openDeleteBuildingConfirm({
       buildingName: target.name,
-      onConfirm: () => performRemoveBuildingById(id),
+      onConfirm: () => performRemoveBuildingByKey(key),
     });
     return;
   }
-  performRemoveBuildingById(id);
+  performRemoveBuildingByKey(key);
 }
 
 function notifyClipboardChanged() {
@@ -779,26 +778,26 @@ function notifyClipboardChanged() {
   );
 }
 
-function copyBuildingById(id) {
-  if (!id) return false;
-  const res = commands.copyBuilding(id);
+function copyBuildingByKey(key) {
+  if (!key) return false;
+  const res = commands.copyBuilding(key);
   if (!res.ok) return false;
   notifyClipboardChanged();
   announce(`Copied ${res.building.name} to clipboard.`);
   return true;
 }
 
-function cutBuildingById(id) {
-  if (!id) return false;
-  const target = store.getById(id);
+function cutBuildingByKey(key) {
+  if (!key) return false;
+  const target = store.getByKey(key);
   if (!target) return false;
   if (target.locked) {
     announce(`${target.name} is locked. Unlock it before cutting.`);
     return false;
   }
-  const res = commands.cutBuilding(id);
+  const res = commands.cutBuilding(key);
   if (!res.ok) return false;
-  if (selectedId === id) selectedId = null;
+  if (selectedBuildingKey === key) selectedBuildingKey = null;
   markBuildingsChanged({ label: `Cut ${target.name}` });
   syncAllViews();
   notifyClipboardChanged();
@@ -815,7 +814,7 @@ function pasteBuildingFromClipboard(worldX = null) {
     return false;
   }
   markBuildingsChanged();
-  selectBuilding(res.building.id, { ensureVisible: true, openEditor: true });
+  selectBuilding(res.building.key, { ensureVisible: true, openEditor: true });
   notifyClipboardChanged();
   announce(`Pasted ${res.building.name}.`);
   return true;
@@ -824,7 +823,7 @@ function pasteBuildingFromClipboard(worldX = null) {
 function runSeededRandomize(useFreshSeed = false) {
   const { buildings, config } = commands.randomizeSkyline(randomConfig, { useFreshSeed });
   randomConfig = config;
-  selectedId = null;
+  selectedBuildingKey = null;
   generatorUI.syncFromConfig(randomConfig);
   markBuildingsChanged({ customized: false });
   reframeDefault();
@@ -848,7 +847,7 @@ function openBuildingContextMenu(building, clientX, clientY) {
       {
         label: 'Edit Building',
         icon: 'pencil',
-        action: () => selectBuilding(building.id, { ensureVisible: true, openEditor: true }),
+        action: () => selectBuilding(building.key, { ensureVisible: true, openEditor: true }),
       },
       {
         label: 'Center in View',
@@ -872,12 +871,12 @@ function openBuildingContextMenu(building, clientX, clientY) {
         label: nextLayer === 'background' ? 'Move to Background' : 'Move to Foreground',
         icon: 'layers',
         action: () => {
-          const cur = store.getById(building.id);
+          const cur = store.getByKey(building.key);
           if (cur?.locked) {
             announce(`${cur.name} is locked. Unlock it before moving layers.`);
             return;
           }
-          store.update(building.id, { layer: nextLayer, userEdited: true });
+          store.update(building.key, { layer: nextLayer, userEdited: true });
           markBuildingsChanged({ label: `Move ${building.name} Layer` });
           syncAllViews();
         },
@@ -887,13 +886,13 @@ function openBuildingContextMenu(building, clientX, clientY) {
         label: 'Cut',
         icon: 'scissors',
         shortcut: 'Ctrl+X',
-        action: () => cutBuildingById(building.id),
+        action: () => cutBuildingByKey(building.key),
       },
       {
         label: 'Copy',
         icon: 'copy',
         shortcut: 'Ctrl+C',
-        action: () => copyBuildingById(building.id),
+        action: () => copyBuildingByKey(building.key),
       },
       {
         label: 'Paste Beside',
@@ -906,37 +905,37 @@ function openBuildingContextMenu(building, clientX, clientY) {
         label: 'Duplicate',
         icon: 'copy-plus',
         disabled: atLimit,
-        action: () => duplicateBuildingById(building.id),
+        action: () => duplicateBuildingByKey(building.key),
       },
       { type: 'divider' },
       {
         label: 'Add Occupied Zone',
         icon: 'plus-square',
         action: () => {
-          addInheritedZoneToBuilding(building.id, 'occupied');
-          selectBuilding(building.id, { openEditor: true });
+          addInheritedZoneToBuilding(building.key, 'occupied');
+          selectBuilding(building.key, { openEditor: true });
         },
       },
       {
         label: 'Add Mechanical Floor',
         icon: 'sliders-horizontal',
         action: () => {
-          addInheritedZoneToBuilding(building.id, 'mechanical');
-          selectBuilding(building.id, { openEditor: true });
+          addInheritedZoneToBuilding(building.key, 'mechanical');
+          selectBuilding(building.key, { openEditor: true });
         },
       },
       {
         label: 'Reroll Name',
         icon: 'refresh-cw',
         action: () => {
-          const cur = store.getById(building.id);
+          const cur = store.getByKey(building.key);
           if (cur?.locked) {
             announce(`${cur.name} is locked. Unlock it before renaming.`);
             return;
           }
           const existingNames = new Set(store.getAll().map((b) => b.name));
           const nextName = generateBuildingName({ existingNames });
-          store.update(building.id, { name: nextName, hasCustomName: false, userEdited: true });
+          store.update(building.key, { name: nextName, hasCustomName: false, userEdited: true });
           markBuildingsChanged({ label: 'Reroll Name' });
           syncAllViews();
           announce(`Renamed building to ${nextName}.`);
@@ -959,7 +958,7 @@ function openBuildingContextMenu(building, clientX, clientY) {
         icon: 'trash-2',
         shortcut: 'Del',
         danger: true,
-        action: () => removeBuildingById(building.id),
+        action: () => removeBuildingByKey(building.key),
       },
     ],
   });
@@ -1063,7 +1062,7 @@ const dialogs = createDialogsController({
   btnCloseLicenseX: document.getElementById('btn-close-license-x'),
   onConfirmClearAll: () => {
     store.replaceAll([]);
-    selectedId = null;
+    selectedBuildingKey = null;
     markBuildingsChanged({ customized: false, label: 'Clear All Buildings' });
     syncAllViews();
     announce('Cleared all buildings.');
@@ -1114,13 +1113,13 @@ const filesUI = createFilesPanelController({
     },
     onRenameActive: (nextName) => {
       const active = workspaceStorage.getActiveSave();
-      workspaceStorage.renameSave(active.id, nextName);
+      workspaceStorage.renameSave(active.key, nextName);
       filesUI.render(workspaceStorage.getWorkspace(), 'Renamed');
       announce(`Renamed savefile to ${nextName}.`);
     },
-    onSwitchSave: (saveId) => {
+    onSwitchSave: (saveKey) => {
       if (workspaceStorage.getWorkspace().autosave) persistActiveNow('Autosaved');
-      const nextSave = workspaceStorage.setActiveSave(saveId);
+      const nextSave = workspaceStorage.setActiveSave(saveKey);
       if (nextSave) {
         loadSaveIntoRuntime(nextSave);
         filesUI.render(workspaceStorage.getWorkspace(), 'Loaded');
@@ -1150,23 +1149,23 @@ const filesUI = createFilesPanelController({
       filesUI.render(workspaceStorage.getWorkspace(), 'Cloned');
       announce(`Cloned savefile as ${cloned.name}.`);
     },
-    onDeleteSave: (saveId) => {
-      if (!workspaceStorage.deleteSave(saveId)) return;
-      historyStorage.clearSave(saveId).catch(() => {});
+    onDeleteSave: (saveKey) => {
+      if (!workspaceStorage.deleteSave(saveKey)) return;
+      historyStorage.clearSave(saveKey).catch(() => {});
       loadSaveIntoRuntime(workspaceStorage.getActiveSave());
       filesUI.render(workspaceStorage.getWorkspace(), 'Deleted');
       announce('Deleted savefile.');
     },
-    onDeleteSaves: (saveIds) => {
-      const res = workspaceStorage.deleteSaves(saveIds);
+    onDeleteSaves: (saveKeys) => {
+      const res = workspaceStorage.deleteSaves(saveKeys);
       if (res.deletedCount === 0) return;
-      for (const id of saveIds) historyStorage.clearSave(id).catch(() => {});
+      for (const key of saveKeys) historyStorage.clearSave(key).catch(() => {});
       loadSaveIntoRuntime(workspaceStorage.getActiveSave());
       filesUI.render(workspaceStorage.getWorkspace(), `Deleted ${res.deletedCount}`);
       announce(`Deleted ${res.deletedCount} savefiles.`);
     },
-    onReorderSave: (saveId, targetIndex) => {
-      if (!workspaceStorage.reorderSave(saveId, targetIndex)) return;
+    onReorderSave: (saveKey, targetIndex) => {
+      if (!workspaceStorage.reorderSave(saveKey, targetIndex)) return;
       filesUI.render(workspaceStorage.getWorkspace(), 'Reordered');
     },
     onImportJson: (jsonText) => {
@@ -1218,20 +1217,20 @@ const listUI = createBuildingListController({
   btnClearAll: document.getElementById('btn-clear-all'),
   initialPrefs,
   onPrefsChange: (patch) => uiPrefs.update(patch),
-  onSelect: (id) => selectBuilding(id, { ensureVisible: true, openEditor: true }),
-  onDelete: (id) => removeBuildingById(id),
-  onToggleHidden: (id) => {
-    const b = store.getById(id);
+  onSelect: (key) => selectBuilding(key, { ensureVisible: true, openEditor: true }),
+  onDelete: (key) => removeBuildingByKey(key),
+  onToggleHidden: (key) => {
+    const b = store.getByKey(key);
     if (!b) return;
-    store.update(id, { hidden: !b.hidden });
+    store.update(key, { hidden: !b.hidden });
     markBuildingsChanged({ label: `${b.hidden ? 'Show' : 'Hide'} ${b.name}` });
     syncAllViews();
     announce(`${b.hidden ? 'Shown' : 'Hidden'} ${b.name}.`);
   },
-  onToggleLocked: (id) => {
-    const b = store.getById(id);
+  onToggleLocked: (key) => {
+    const b = store.getByKey(key);
     if (!b) return;
-    store.update(id, { locked: !b.locked });
+    store.update(key, { locked: !b.locked });
     markBuildingsChanged({ label: `${b.locked ? 'Unlock' : 'Lock'} ${b.name}` });
     syncAllViews();
     announce(`${b.locked ? 'Unlocked' : 'Locked'} ${b.name}.`);
@@ -1308,7 +1307,7 @@ const settingsUI = createSettingsDialogController({
   onClearHistory: () => {
     const active = workspaceStorage.getActiveSave();
     timeline.reset(store.getAll(), 'History Cleared');
-    if (active?.id) historyStorage.clearSave(active.id).catch(() => {});
+    if (active?.key) historyStorage.clearSave(active.key).catch(() => {});
     syncTimelineButtons();
     announce('Cleared timeline history for active savefile.');
   },
@@ -1368,62 +1367,62 @@ const editorUI = createBuildingEditorController({
   btnAddMech: document.getElementById('btn-add-mech'),
   selectAddZoneKind: document.getElementById('select-add-zone-kind'),
   zonesListEl: document.getElementById('zones-list'),
-  getHighlightedZoneId: () => highlightedZoneId,
+  getHighlightedZoneKey: () => highlightedZoneKey,
   getZonePositionMode: () => uiPrefs.get().defaults.zonePositionMode || 'align',
   btnDuplicate: document.getElementById('btn-duplicate'),
   btnRemove: document.getElementById('btn-remove'),
   btnClose: document.getElementById('btn-close-editor'),
   btnExpand: document.getElementById('btn-editor-expand'),
   callbacks: {
-    onHighlightZone: (zoneId) => {
-      highlightedZoneId = zoneId || null;
+    onHighlightZone: (zoneKey) => {
+      highlightedZoneKey = zoneKey || null;
       syncAllViews();
     },
     onAddTaperGroup: () => {
-      if (!selectedId) return;
-      const cur = store.getById(selectedId);
+      if (!selectedBuildingKey) return;
+      const cur = store.getByKey(selectedBuildingKey);
       if (cur?.locked) {
         announce(`${cur.name} is locked. Unlock it before editing.`);
         return;
       }
-      store.addTaperGroup(selectedId, {});
-      store.update(selectedId, { userEdited: true });
+      store.addTaperGroup(selectedBuildingKey, {});
+      store.update(selectedBuildingKey, { userEdited: true });
       markBuildingsChanged({ label: `Add Taper Set` });
       syncAllViews();
     },
-    onUpdateTaperGroup: (groupId, patch) => {
-      if (!selectedId) return;
-      const cur = store.getById(selectedId);
+    onUpdateTaperGroup: (groupKey, patch) => {
+      if (!selectedBuildingKey) return;
+      const cur = store.getByKey(selectedBuildingKey);
       if (cur?.locked) {
         announce(`${cur.name} is locked. Unlock it before editing.`);
         return;
       }
-      store.updateTaperGroup(selectedId, groupId, patch);
-      store.update(selectedId, { userEdited: true });
+      store.updateTaperGroup(selectedBuildingKey, groupKey, patch);
+      store.update(selectedBuildingKey, { userEdited: true });
       markBuildingsChanged({ label: `Edit Taper Set` });
       syncAllViews();
     },
-    onRemoveTaperGroup: (groupId) => {
-      if (!selectedId) return;
-      const cur = store.getById(selectedId);
+    onRemoveTaperGroup: (groupKey) => {
+      if (!selectedBuildingKey) return;
+      const cur = store.getByKey(selectedBuildingKey);
       if (cur?.locked) {
         announce(`${cur.name} is locked. Unlock it before editing.`);
         return;
       }
-      store.removeTaperGroup(selectedId, groupId);
-      store.update(selectedId, { userEdited: true });
+      store.removeTaperGroup(selectedBuildingKey, groupKey);
+      store.update(selectedBuildingKey, { userEdited: true });
       markBuildingsChanged({ label: `Remove Taper Set` });
       syncAllViews();
     },
-    onAssignTaperGroup: (groupId, { includeLobby = false } = {}) => {
-      if (!selectedId) return;
-      const cur = store.getById(selectedId);
+    onAssignTaperGroup: (groupKey, { includeLobby = false } = {}) => {
+      if (!selectedBuildingKey) return;
+      const cur = store.getByKey(selectedBuildingKey);
       if (cur?.locked) {
         announce(`${cur.name} is locked. Unlock it before editing.`);
         return;
       }
-      store.assignTaperGroupToZones(selectedId, groupId, { includeLobby });
-      store.update(selectedId, { userEdited: true });
+      store.assignTaperGroupToZones(selectedBuildingKey, groupKey, { includeLobby });
+      store.update(selectedBuildingKey, { userEdited: true });
       markBuildingsChanged({ label: `Assign Taper Set` });
       syncAllViews();
       announce(
@@ -1433,84 +1432,84 @@ const editorUI = createBuildingEditorController({
       );
     },
     onUpdate: (patch) => {
-      if (!selectedId) return;
-      const cur = store.getById(selectedId);
+      if (!selectedBuildingKey) return;
+      const cur = store.getByKey(selectedBuildingKey);
       if (cur?.locked) {
         announce(`${cur.name} is locked. Unlock it before editing.`);
         return;
       }
-      store.update(selectedId, { ...patch, userEdited: true });
+      store.update(selectedBuildingKey, { ...patch, userEdited: true });
       markBuildingsChanged({ label: `Edit ${cur?.name || 'Building'}` });
       syncAllViews();
     },
     onSync: () => syncAllViews(),
     onRerollName: () => {
-      if (!selectedId) return;
-      const cur = store.getById(selectedId);
+      if (!selectedBuildingKey) return;
+      const cur = store.getByKey(selectedBuildingKey);
       if (cur?.locked) {
         announce(`${cur.name} is locked. Unlock it before renaming.`);
         return;
       }
       const existingNames = new Set(store.getAll().map((b) => b.name));
       const nextName = generateBuildingName({ existingNames });
-      store.update(selectedId, { name: nextName, hasCustomName: false, userEdited: true });
+      store.update(selectedBuildingKey, { name: nextName, hasCustomName: false, userEdited: true });
       markBuildingsChanged({ label: `Reroll Name` });
       syncAllViews();
       announce(`Renamed building to ${nextName}.`);
     },
     onAddZone: (kind) => {
-      if (!selectedId) return;
-      if (addInheritedZoneToBuilding(selectedId, kind)) {
+      if (!selectedBuildingKey) return;
+      if (addInheritedZoneToBuilding(selectedBuildingKey, kind)) {
         announce(kind === 'mechanical' ? 'Added mechanical floor zone.' : 'Added occupied floor zone.');
       }
     },
-    onUpdateZone: (zoneId, patch) => {
-      if (!selectedId) return;
-      const cur = store.getById(selectedId);
+    onUpdateZone: (zoneKey, patch) => {
+      if (!selectedBuildingKey) return;
+      const cur = store.getByKey(selectedBuildingKey);
       if (cur?.locked) {
         announce(`${cur.name} is locked. Unlock it before editing.`);
         return;
       }
-      const updated = store.updateZone(selectedId, zoneId, patch);
+      const updated = store.updateZone(selectedBuildingKey, zoneKey, patch);
       if (updated) {
-        store.update(selectedId, { userEdited: true });
+        store.update(selectedBuildingKey, { userEdited: true });
       }
-      const editedZone = updated?.zones?.find((z) => z.id === zoneId);
-      if (editedZone) rememberZoneTemplate(selectedId, editedZone);
+      const editedZone = updated?.zones?.find((z) => z.key === zoneKey);
+      if (editedZone) rememberZoneTemplate(selectedBuildingKey, editedZone);
       markBuildingsChanged({ label: `Edit ${cur?.name || 'Building'} Zone` });
       syncAllViews();
     },
-    onMoveZone: (zoneId, delta) => {
-      if (!selectedId) return;
-      const cur = store.getById(selectedId);
+    onMoveZone: (zoneKey, delta) => {
+      if (!selectedBuildingKey) return;
+      const cur = store.getByKey(selectedBuildingKey);
       if (cur?.locked) {
         announce(`${cur.name} is locked. Unlock it before editing.`);
         return;
       }
-      if (store.moveZone(selectedId, zoneId, delta)) {
-        store.update(selectedId, { userEdited: true });
+      if (store.moveZone(selectedBuildingKey, zoneKey, delta)) {
+        store.update(selectedBuildingKey, { userEdited: true });
         markBuildingsChanged({ label: `Reorder ${cur?.name || 'Building'} Zone` });
         syncAllViews();
       }
     },
-    onRemoveZone: (zoneId, label) => {
-      if (!selectedId) return;
-      const cur = store.getById(selectedId);
+    onRemoveZone: (zoneKey, label) => {
+      if (!selectedBuildingKey) return;
+      const cur = store.getByKey(selectedBuildingKey);
       if (cur?.locked) {
         announce(`${cur.name} is locked. Unlock it before editing.`);
         return;
       }
-      if (store.removeZone(selectedId, zoneId)) {
-        store.update(selectedId, { userEdited: true });
+      if (store.removeZone(selectedBuildingKey, zoneKey)) {
+        store.update(selectedBuildingKey, { userEdited: true });
         markBuildingsChanged({ label: `Remove ${label}` });
         syncAllViews();
         announce(`Removed ${label}.`);
       }
     },
     onDuplicate: () => {
-      if (selectedId) duplicateBuildingById(selectedId);
+      if (selectedBuildingKey) duplicateBuildingByKey(selectedBuildingKey);
     },
-    onRemove: () => removeBuildingById(selectedId),
+    onRemove: () => removeBuildingByKey(selectedBuildingKey),
     onRequestClose: () => {
       setWindowOpen('editor', false);
     },
@@ -1528,10 +1527,10 @@ const interaction = createInteractionController(canvas, {
   setCamera: (next) => {
     camera = next;
   },
-  getSelectedId: () => selectedId,
-  onSelectBuilding: (id, opts) => selectBuilding(id, opts),
+  getSelectedKey: () => selectedBuildingKey,
+  onSelectBuilding: (key, opts) => selectBuilding(key, opts),
   getActiveEditorTab: () => editorUI.getActiveTab(),
-  getHighlightedZoneId: () => highlightedZoneId,
+  getHighlightedZoneKey: () => highlightedZoneKey,
   getBottomInset: () => getBottomInset(),
   isMeasureMode: () => measureMode,
   onMeasurementChange: (m) => {
@@ -1544,7 +1543,7 @@ const interaction = createInteractionController(canvas, {
   },
   onDragEnd: (mutated) => {
     if (mutated) {
-      timeline.commitTransaction(store.getAll(), { selectedId });
+      timeline.commitTransaction(store.getAll(), { selectedBuildingKey });
       syncTimelineButtons();
       persistTimelineAsync();
     } else {
@@ -1555,8 +1554,8 @@ const interaction = createInteractionController(canvas, {
     markBuildingsChanged({ recordHistory: opts.recordHistory !== false });
     syncAllViews();
   },
-  onAddAtWorldX: (wx) => addBuildingAt(wx),
-  onRemoveSelected: () => removeBuildingById(selectedId),
+  onAddAtWorldX: (worldX) => addBuildingAt(worldX),
+  onRemoveSelected: () => removeBuildingByKey(selectedBuildingKey),
   onResetView: () => reframeDefault(),
   onZoomStep: (delta) => applyZoom(roundTo(camera.zoom + delta, 2)),
   onContextMenu: (info) => openCanvasContextMenu(info),
@@ -1587,7 +1586,7 @@ btnResetSkyline.addEventListener('click', () => {
     confirmLabel: 'Restore Default',
     onConfirm: () => {
       store.replaceAll(createDefaultSkyline());
-      selectedId = null;
+      selectedBuildingKey = null;
       markBuildingsChanged({ customized: false });
       reframeDefault();
       syncAllViews();
@@ -1738,8 +1737,8 @@ function makeFloatingWindowDraggable(panelEl, handleEl, winKey) {
       // ignore
     }
     if (isMobilePortrait() || panelState.windows[winKey].mode !== 'floating') return;
-    const x = Math.round(parseFloat(panelEl.style.left) || 0);
-    const y = Math.round(parseFloat(panelEl.style.top) || 0);
+    const x = Math.round(Number.parseFloat(panelEl.style.left) || 0);
+    const y = Math.round(Number.parseFloat(panelEl.style.top) || 0);
     panelState.windows[winKey].x = x;
     panelState.windows[winKey].y = y;
     uiPrefs.update({ windows: { [winKey]: { x, y } } });
@@ -2080,7 +2079,7 @@ function getExportRenderFlags() {
 }
 
 async function exportSelectedBuildingPng(targetBuilding = null) {
-  const b = targetBuilding || (selectedId ? store.getById(selectedId) : null);
+  const b = targetBuilding || (selectedBuildingKey ? store.getByKey(selectedBuildingKey) : null);
   if (!b) {
     announce('Select a building first to export as PNG.');
     return;
@@ -2093,7 +2092,7 @@ async function exportSelectedBuildingPng(targetBuilding = null) {
 }
 
 function exportSelectedBuildingSvg(targetBuilding = null) {
-  const b = targetBuilding || (selectedId ? store.getById(selectedId) : null);
+  const b = targetBuilding || (selectedBuildingKey ? store.getByKey(selectedBuildingKey) : null);
   if (!b) {
     announce('Select a building first to export as SVG.');
     return;
@@ -2130,7 +2129,7 @@ function closeExportSubmenu() {
 
 document.getElementById('btn-export-bldg-png')?.addEventListener('click', () => {
   closeExportSubmenu();
-  exportSelectedBuildingPng();
+  exportSelectedBuildingPng().catch(() => announce('Could not export the building PNG.'));
 });
 document.getElementById('btn-export-bldg-svg')?.addEventListener('click', () => {
   closeExportSubmenu();
@@ -2138,7 +2137,7 @@ document.getElementById('btn-export-bldg-svg')?.addEventListener('click', () => 
 });
 document.getElementById('btn-export-map-png')?.addEventListener('click', () => {
   closeExportSubmenu();
-  exportSkylineMapPng();
+  exportSkylineMapPng().catch(() => announce('Could not export the skyline PNG.'));
 });
 
 function toggleMeasureMode(force = null) {
@@ -2270,7 +2269,7 @@ function openCommandPalette() {
     list.push({
       label: `Select: ${b.name}`,
       category: 'Buildings',
-      run: () => selectBuilding(b.id, { ensureVisible: true, openEditor: true }),
+      run: () => selectBuilding(b.key, { ensureVisible: true, openEditor: true }),
     });
   }
   dialogs.openCommandPalette(list);
@@ -2291,8 +2290,8 @@ window.__skylineTimeline = {
   getEntries: () => timeline.getEntries(),
 };
 window.__skylineClipboard = {
-  copy: () => copyBuildingById(selectedId),
-  cut: () => cutBuildingById(selectedId),
+  copy: () => copyBuildingByKey(selectedBuildingKey),
+  cut: () => cutBuildingByKey(selectedBuildingKey),
   paste: (worldX = null) => pasteBuildingFromClipboard(worldX),
   hasClipboard: () => commands.hasClipboard(),
   getClipboard: () => commands.getClipboard(),
@@ -2317,11 +2316,11 @@ document.getElementById('btn-redo-top')?.addEventListener('click', redoTimeline)
 document.getElementById('btn-files-about')?.addEventListener('click', () => dialogs.openChangelog());
 document.getElementById('btn-files-shortcuts')?.addEventListener('click', () => dialogs.openShortcuts(DEFAULT_KEYBINDINGS));
 document.getElementById('btn-files-tour')?.addEventListener('click', () => quickTour.start());
-document.getElementById('btn-cut-top')?.addEventListener('click', () => cutBuildingById(selectedId));
-document.getElementById('btn-copy-top')?.addEventListener('click', () => copyBuildingById(selectedId));
+document.getElementById('btn-cut-top')?.addEventListener('click', () => cutBuildingByKey(selectedBuildingKey));
+document.getElementById('btn-copy-top')?.addEventListener('click', () => copyBuildingByKey(selectedBuildingKey));
 document.getElementById('btn-paste-top')?.addEventListener('click', () => pasteBuildingFromClipboard(null));
-document.getElementById('btn-cut-building')?.addEventListener('click', () => cutBuildingById(selectedId));
-document.getElementById('btn-copy-building')?.addEventListener('click', () => copyBuildingById(selectedId));
+document.getElementById('btn-cut-building')?.addEventListener('click', () => cutBuildingByKey(selectedBuildingKey));
+document.getElementById('btn-copy-building')?.addEventListener('click', () => copyBuildingByKey(selectedBuildingKey));
 document.getElementById('btn-paste-building')?.addEventListener('click', () => pasteBuildingFromClipboard(null));
 
 window.addEventListener('skyline-clipboard-change', (e) => {
@@ -2334,23 +2333,20 @@ window.addEventListener('skyline-clipboard-change', (e) => {
 });
 
 function nudgeSelectedX(deltaM) {
-  if (!selectedId) return;
-  const cur = store.getById(selectedId);
+  if (!selectedBuildingKey) return;
+  const cur = store.getByKey(selectedBuildingKey);
   if (!cur || cur.locked) return;
-  store.update(selectedId, { x: cur.x + deltaM, userEdited: true });
+  store.update(selectedBuildingKey, { x: cur.x + deltaM, userEdited: true });
   markBuildingsChanged({ label: `Nudge ${cur.name}` });
-  if (selectedId !== id) {
-    highlightedZoneId = null;
-  }
   syncAllViews();
 }
 
 function cycleSelection(step) {
   const all = store.getAll().filter((b) => !b.hidden);
   if (all.length === 0) return;
-  const idx = all.findIndex((b) => b.id === selectedId);
+  const idx = all.findIndex((b) => b.key === selectedBuildingKey);
   const nextIdx = idx === -1 ? 0 : (idx + step + all.length) % all.length;
-  selectBuilding(all[nextIdx].id, { ensureVisible: true, openEditor: true });
+  selectBuilding(all[nextIdx].key, { ensureVisible: true, openEditor: true });
 }
 
 const keybindings = createKeybindingManager({
@@ -2361,11 +2357,11 @@ const keybindings = createKeybindingManager({
       case 'redo': redoTimeline(); break;
       case 'command-palette': openCommandPalette(); break;
       case 'shortcuts-help': dialogs.openShortcuts(DEFAULT_KEYBINDINGS); break;
-      case 'cut-building': if (selectedId) cutBuildingById(selectedId); break;
-      case 'copy-building': if (selectedId) copyBuildingById(selectedId); break;
+      case 'cut-building': if (selectedBuildingKey) cutBuildingByKey(selectedBuildingKey); break;
+      case 'copy-building': if (selectedBuildingKey) copyBuildingByKey(selectedBuildingKey); break;
       case 'paste-building': if (commands.hasClipboard()) pasteBuildingFromClipboard(null); break;
-      case 'duplicate-building': if (selectedId) duplicateBuildingById(selectedId); break;
-      case 'delete-building': if (selectedId) removeBuildingById(selectedId); break;
+      case 'duplicate-building': if (selectedBuildingKey) duplicateBuildingByKey(selectedBuildingKey); break;
+      case 'delete-building': if (selectedBuildingKey) removeBuildingByKey(selectedBuildingKey); break;
       case 'reset-view': reframeDefault(); announce('Reset camera view.'); break;
       case 'toggle-measure': toggleMeasureMode(); break;
       case 'nudge-left': nudgeSelectedX(-1); break;
@@ -2392,9 +2388,9 @@ window.addEventListener('keydown', (e) => {
       }
       return;
     }
-    if (highlightedZoneId) {
+    if (highlightedZoneKey) {
       e.preventDefault();
-      highlightedZoneId = null;
+      highlightedZoneKey = null;
       syncAllViews();
       announce('Cleared zone highlight.');
       return;
@@ -2420,7 +2416,7 @@ hydrateIcons(document);
 bindTablistArrowNav(document);
 document.documentElement.dataset.focusMode = 'false';
 filesUI.render(workspaceStorage.getWorkspace(), 'Autosaved');
-hydrateTimelineForSave(workspaceStorage.getActiveSave());
+hydrateTimelineForSave(workspaceStorage.getActiveSave()).catch(() => announce('Could not restore undo history.'));
 generatorUI.syncFromConfig(randomConfig);
 updateCompassHud();
 syncFpsHud();

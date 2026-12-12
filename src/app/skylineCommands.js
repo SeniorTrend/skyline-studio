@@ -31,8 +31,8 @@ export function createSkylineCommands({ store, uiPrefs }) {
     };
   }
 
-  function copyBuilding(id) {
-    const src = store.getById(id);
+  function copyBuilding(key) {
+    const src = store.getByKey(key);
     if (!src) return { ok: false, reason: 'not_found', building: null };
     clipboard = {
       mode: 'copy',
@@ -42,17 +42,17 @@ export function createSkylineCommands({ store, uiPrefs }) {
     return { ok: true, building: src };
   }
 
-  function cutBuilding(id) {
-    const src = store.getById(id);
+  function cutBuilding(key) {
+    const src = store.getByKey(key);
     if (!src) return { ok: false, reason: 'not_found', removed: null };
     clipboard = {
       mode: 'cut',
       snapshot: snapshotBuildingForClipboard(src),
       pasteCount: 0,
     };
-    store.remove(id);
-    delete lastZoneByBuilding[id];
-    delete lastCreatedZoneByBuilding[id];
+    store.remove(key);
+    delete lastZoneByBuilding[key];
+    delete lastCreatedZoneByBuilding[key];
     return { ok: true, removed: src };
   }
 
@@ -107,12 +107,12 @@ export function createSkylineCommands({ store, uiPrefs }) {
     clipboard = null;
   }
 
-  function rememberZoneTemplate(buildingId, zone) {
+  function rememberZoneTemplate(buildingKey, zone) {
     if (!zone || (zone.kind !== 'occupied' && zone.kind !== 'mechanical')) return null;
     const tpl = extractZoneTemplate(zone);
     if (!tpl) return null;
-    if (!lastZoneByBuilding[buildingId]) lastZoneByBuilding[buildingId] = {};
-    lastZoneByBuilding[buildingId][zone.kind] = tpl;
+    if (!lastZoneByBuilding[buildingKey]) lastZoneByBuilding[buildingKey] = {};
+    lastZoneByBuilding[buildingKey][zone.kind] = tpl;
     uiPrefs?.update({ lastZoneGlobal: { [zone.kind]: tpl } });
     return tpl;
   }
@@ -126,8 +126,8 @@ export function createSkylineCommands({ store, uiPrefs }) {
     }
   }
 
-  function addInheritedZone(buildingId, kind) {
-    const building = store.getById(buildingId);
+  function addInheritedZone(buildingKey, kind) {
+    const building = store.getByKey(buildingKey);
     if (!building) return null;
     const prefs = uiPrefs?.get?.() || {};
     const spec = resolveInheritedZoneSpec({
@@ -135,15 +135,15 @@ export function createSkylineCommands({ store, uiPrefs }) {
       kind,
       lastZoneByBuilding,
       lastZoneGlobal: prefs.lastZoneGlobal,
-      lastCreatedZone: lastCreatedZoneByBuilding[buildingId] || null,
+      lastCreatedZone: lastCreatedZoneByBuilding[buildingKey] || null,
       defaults: prefs.defaults,
     });
-    const updated = store.addZone(buildingId, spec);
+    const updated = store.addZone(buildingKey, spec);
     if (!updated) return null;
     const added = updated?.zones?.[updated.zones.length - 1] || null;
     if (added) {
-      rememberZoneTemplate(buildingId, added);
-      lastCreatedZoneByBuilding[buildingId] = {
+      rememberZoneTemplate(buildingKey, added);
+      lastCreatedZoneByBuilding[buildingKey] = {
         width: added.width,
         offsetRatio: added.offsetRatio,
       };
@@ -184,8 +184,8 @@ export function createSkylineCommands({ store, uiPrefs }) {
     return { ok: true, building: created };
   }
 
-  function duplicateBuilding(id, rng = Math.random) {
-    const src = store.getById(id);
+  function duplicateBuilding(key, rng = Math.random) {
+    const src = store.getByKey(key);
     if (!src) return { ok: false, reason: 'not_found', building: null };
     const existingNames = new Set(store.getAll().map((b) => b.name));
     const copy = store.add(
@@ -206,22 +206,22 @@ export function createSkylineCommands({ store, uiPrefs }) {
     return { ok: true, building: copy };
   }
 
-  function removeBuilding(id) {
-    if (!id) return { ok: false, removed: null };
-    const target = store.getById(id);
+  function removeBuilding(key) {
+    if (!key) return { ok: false, removed: null };
+    const target = store.getByKey(key);
     if (!target) return { ok: false, removed: null };
-    store.remove(id);
-    delete lastZoneByBuilding[id];
-    delete lastCreatedZoneByBuilding[id];
+    store.remove(key);
+    delete lastZoneByBuilding[key];
+    delete lastCreatedZoneByBuilding[key];
     return { ok: true, removed: target };
   }
 
-  function rerollBuildingName(id, rng = Math.random) {
-    const target = store.getById(id);
+  function rerollBuildingName(key, rng = Math.random) {
+    const target = store.getByKey(key);
     if (!target) return null;
     const existingNames = new Set(store.getAll().map((b) => b.name));
     const nextName = generateBuildingName({ existingNames, rng });
-    return store.update(id, { name: nextName });
+    return store.update(key, { name: nextName });
   }
 
   function randomizeSkyline(config, { useFreshSeed = false, rng = Math.random } = {}) {

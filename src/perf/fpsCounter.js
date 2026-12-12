@@ -56,12 +56,7 @@ export function createFpsTracker({
   }
 
   function getMetrics(nowMs = null, { pushHistory = false } = {}) {
-    const refNow =
-      Number.isFinite(nowMs)
-        ? nowMs
-        : frameTimestamps.length > 0
-          ? frameTimestamps[frameTimestamps.length - 1]
-          : 0;
+    const refNow = Number.isFinite(nowMs) ? nowMs : (frameTimestamps.at(-1) ?? 0);
     if (frameTimestamps.length > 0) pruneFrames(refNow);
 
     const count = frameTimestamps.length;
@@ -132,7 +127,7 @@ const HEALTH_STROKE = Object.freeze({
 export function createFpsHudController({ badgeEl, updateIntervalMs = 250 } = {}) {
   const tracker = createFpsTracker({ maxHistory: 24 });
   let enabled = false;
-  let rafId = null;
+  let frameRequest = null;
   let lastPaintMs = 0;
 
   let fpsEl = null;
@@ -202,7 +197,7 @@ export function createFpsHudController({ badgeEl, updateIntervalMs = 250 } = {})
 
   function tick(nowMs) {
     if (!enabled) {
-      rafId = null;
+      frameRequest = null;
       return;
     }
     tracker.recordFrame(nowMs);
@@ -210,7 +205,7 @@ export function createFpsHudController({ badgeEl, updateIntervalMs = 250 } = {})
       lastPaintMs = nowMs;
       renderBadge(nowMs);
     }
-    rafId = requestAnimationFrame(tick);
+    frameRequest = requestAnimationFrame(tick);
   }
 
   function setEnabled(next) {
@@ -219,9 +214,9 @@ export function createFpsHudController({ badgeEl, updateIntervalMs = 250 } = {})
     enabled = flag;
 
     if (!enabled) {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
+      if (frameRequest !== null) {
+        cancelAnimationFrame(frameRequest);
+        frameRequest = null;
       }
       tracker.reset();
       if (badgeEl) badgeEl.hidden = true;
@@ -238,7 +233,7 @@ export function createFpsHudController({ badgeEl, updateIntervalMs = 250 } = {})
       if (metaEl) metaEl.textContent = '';
       if (sparkCtx && sparkCanvas) sparkCtx.clearRect(0, 0, sparkCanvas.width, sparkCanvas.height);
     }
-    rafId = requestAnimationFrame(tick);
+    frameRequest = requestAnimationFrame(tick);
   }
 
   function recordRenderMs(durationMs) {

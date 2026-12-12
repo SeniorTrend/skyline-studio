@@ -48,19 +48,19 @@ describe('multi-layer normalization and ordering', () => {
   });
 
   test('getOrderedActiveLayers sorts active layers ascending and hitTestBuildings checks front-to-back', () => {
-    const b0 = normalizeBuilding({ id: 'b0', x: 100, width: 40, height: 150, layer: 'layer-0' });
-    const b4 = normalizeBuilding({ id: 'b4', x: 100, width: 40, height: 150, layer: 'layer-4' });
-    const b9 = normalizeBuilding({ id: 'b9', x: 100, width: 40, height: 150, layer: 'layer-9' });
+    const b0 = normalizeBuilding({ key: 'b0', x: 100, width: 40, height: 150, layer: 'layer-0' });
+    const b4 = normalizeBuilding({ key: 'b4', x: 100, width: 40, height: 150, layer: 'layer-4' });
+    const b9 = normalizeBuilding({ key: 'b9', x: 100, width: 40, height: 150, layer: 'layer-9' });
 
     const active = getOrderedActiveLayers([b9, b0, b4]);
     assert.deepEqual(active, ['layer-0', 'layer-4', 'layer-9']);
 
     const hit = hitTestBuildings([b0, b9, b4], 120, 80);
-    assert.equal(hit?.id, 'b9');
+    assert.equal(hit?.key, 'b9');
 
-    const bg = normalizeBuilding({ id: 'bg', x: 200, width: 40, height: 150, layer: 'background' });
-    const fg = normalizeBuilding({ id: 'fg', x: 200, width: 40, height: 150, layer: 'foreground' });
-    assert.equal(hitTestBuildings([fg, bg], 220, 80)?.id, 'fg');
+    const bg = normalizeBuilding({ key: 'bg', x: 200, width: 40, height: 150, layer: 'background' });
+    const fg = normalizeBuilding({ key: 'fg', x: 200, width: 40, height: 150, layer: 'foreground' });
+    assert.equal(hitTestBuildings([fg, bg], 220, 80)?.key, 'fg');
   });
 });
 
@@ -89,7 +89,7 @@ describe('buildingStore un-hardcoded maxBuildings and layerVersions', () => {
     assert.equal(store.add({ x: 100, width: 30, height: 100 }), null);
 
     const bulk = Array.from({ length: 505 }, (_, i) => ({
-      id: `bulk-${i}`,
+      key: `bulk-${i}`,
       x: (i % 100) * 45,
       width: 30,
       height: 100,
@@ -106,14 +106,14 @@ describe('buildingStore un-hardcoded maxBuildings and layerVersions', () => {
     assert.equal(vAfterAdd['layer-2'], 1);
     assert.equal(vAfterAdd['layer-3'], undefined);
 
-    store.update(b1.id, { x: 120 });
+    store.update(b1.key, { x: 120 });
     assert.equal(store.getLayerVersions()['layer-2'], 2);
 
-    store.update(b1.id, { layer: 'layer-3' });
+    store.update(b1.key, { layer: 'layer-3' });
     assert.equal(store.getLayerVersions()['layer-2'], 3);
     assert.equal(store.getLayerVersions()['layer-3'], 1);
 
-    store.remove(b1.id);
+    store.remove(b1.key);
     assert.equal(store.getLayerVersions()['layer-3'], 2);
   });
 });

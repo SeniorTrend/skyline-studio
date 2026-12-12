@@ -32,7 +32,7 @@ export function createInteractionController(canvas, deps) {
   let state = { kind: INTERACTION_STATES.IDLE };
   const activePointers = new Map();
   let spacePressed = false;
-  let hoveredId = null;
+  let hoveredBuildingKey = null;
   let pointerWorld = null;
   let activeSmartGuides = [];
 
@@ -57,8 +57,8 @@ export function createInteractionController(canvas, deps) {
       return;
     }
     const camera = deps.getCamera();
-    const selectedId = deps.getSelectedId();
-    const selected = selectedId ? deps.store.getById(selectedId) : null;
+    const selectedBuildingKey = deps.getSelectedKey();
+    const selected = selectedBuildingKey ? deps.store.getByKey(selectedBuildingKey) : null;
     if (selected) {
       const handle = hitTestHandles(selected, camera, pt.x, pt.y);
       if (handle) {
@@ -68,12 +68,55 @@ export function createInteractionController(canvas, deps) {
     }
     const world = screenToWorld(camera, pt.x, pt.y);
     const hit = deps.store.hitTest(world.x, world.y);
-    const nextHover = hit ? hit.id : null;
-    if (nextHover !== hoveredId) {
-      hoveredId = nextHover;
+    const nextHover = hit ? hit.key : null;
+    if (nextHover !== hoveredBuildingKey) {
+      hoveredBuildingKey = nextHover;
       deps.onRender();
     }
-    canvas.style.cursor = hit ? (hit.id === selectedId ? 'move' : 'pointer') : 'grab';
+    const hoverCursor = hit?.key === selectedBuildingKey ? 'move' : 'pointer';
+    canvas.style.cursor = hit ? hoverCursor : 'grab';
+  }
+
+  function tryStartResize(event, camera, pt) {
+    const handleHitRadius = event.pointerType === 'touch' ? 18 : 11;
+    const selectedBuildingKey = deps.getSelectedKey();
+    const selected = selectedBuildingKey ? deps.store.getByKey(selectedBuildingKey) : null;
+    if (selected) {
+      const handle = hitTestHandles(selected, camera, pt.x, pt.y, handleHitRadius);
+      if (handle) {
+        if (selected.locked) {
+          deps.onLockedAttempt?.(selected);
+          return true;
+        }
+        let targetZone = null;
+        if (handle.kind === 'resize-height') targetZone = findRoofResizeZone(selected);
+        else if (handle.kind === 'resize-lobby') targetZone = selected.zones[0];
+        const widthDragTarget =
+          handle.kind === 'resize-width-left' || handle.kind === 'resize-width-right'
+            ? resolveWidthDragTarget(selected, {
+                activeTab: deps.getActiveEditorTab?.() || 'structure',
+                highlightedZoneKey: deps.getHighlightedZoneKey?.() || null,
+              })
+            : null;
+        deps.onDragStart?.(`Resize ${selected.name}`);
+        transition({
+          kind: INTERACTION_STATES.RESIZING_HANDLE,
+          pointerId: event.pointerId,
+          handleKind: handle.kind,
+          buildingKey: selected.key,
+          targetZoneKey: targetZone?.key || null,
+          widthDragTarget,
+          mutated: false,
+          initial: {
+            ...selected,
+            zones: selected.zones.map((z) => ({ ...z })),
+            zoneGeometries: selected.zoneGeometries ? selected.zoneGeometries.map((z) => ({ ...z })) : [],
+          },
+        });
+        return true;
+      }
+    }
+    return false;
   }
 
   function onPointerDown(event) {
@@ -125,52 +168,12 @@ export function createInteractionController(canvas, deps) {
     }
 
     // Transition: IDLE -> RESIZING_HANDLE
-    const handleHitRadius = event.pointerType === 'touch' ? 18 : 11;
-    const selectedId = deps.getSelectedId();
-    const selected = selectedId ? deps.store.getById(selectedId) : null;
-    if (selected) {
-      const handle = hitTestHandles(selected, camera, pt.x, pt.y, handleHitRadius);
-      if (handle) {
-        if (selected.locked) {
-          deps.onLockedAttempt?.(selected);
-          return;
-        }
-        const targetZone =
-          handle.kind === 'resize-height'
-            ? findRoofResizeZone(selected)
-            : handle.kind === 'resize-lobby'
-              ? selected.zones[0]
-              : null;
-        const widthDragTarget =
-          handle.kind === 'resize-width-left' || handle.kind === 'resize-width-right'
-            ? resolveWidthDragTarget(selected, {
-                activeTab: deps.getActiveEditorTab?.() || 'structure',
-                highlightedZoneId: deps.getHighlightedZoneId?.() || null,
-              })
-            : null;
-        deps.onDragStart?.(`Resize ${selected.name}`);
-        transition({
-          kind: INTERACTION_STATES.RESIZING_HANDLE,
-          pointerId: event.pointerId,
-          handleKind: handle.kind,
-          buildingId: selected.id,
-          targetZoneId: targetZone?.id || null,
-          widthDragTarget,
-          mutated: false,
-          initial: {
-            ...selected,
-            zones: selected.zones.map((z) => ({ ...z })),
-            zoneMetrics: selected.zoneMetrics ? selected.zoneMetrics.map((z) => ({ ...z })) : [],
-          },
-        });
-        return;
-      }
-    }
+    if (tryStartResize(event, camera, pt)) return;
 
     // Transition: IDLE -> MOVING_BUILDING
     const hit = deps.store.hitTest(world.x, world.y);
     if (hit) {
-      deps.onSelectBuilding(hit.id, { openEditor: true });
+      deps.onSelectBuilding(hit.key, { openEditor: true });
       if (hit.locked) {
         deps.onLockedAttempt?.(hit);
         return;
@@ -179,7 +182,7 @@ export function createInteractionController(canvas, deps) {
       transition({
         kind: INTERACTION_STATES.MOVING_BUILDING,
         pointerId: event.pointerId,
-        buildingId: hit.id,
+        buildingKey: hit.key,
         startWorldX: world.x,
         initialX: hit.x,
         moved: false,
@@ -199,6 +202,51 @@ export function createInteractionController(canvas, deps) {
     });
   }
 
+  function moveDraggedBuilding(event, world, snapStep) {
+    const dxWorld = world.x - state.startWorldX;
+    if (Math.abs(dxWorld) > 1.5) state.moved = true;
+    if (state.moved) {
+      let nextX = Math.round((state.initialX + dxWorld) / snapStep) * snapStep;
+      if (!event.shiftKey) {
+        const moving = deps.store.getByKey(state.buildingKey);
+        const snapped = computeSmartSnapX(moving, nextX, deps.store.getAll());
+        nextX = snapped.x;
+        activeSmartGuides = snapped.guides;
+      } else {
+        activeSmartGuides = [];
+      }
+      deps.store.update(state.buildingKey, { x: nextX, userEdited: true });
+      deps.onBuildingMutated({ recordHistory: false });
+    }
+  }
+
+  function updatePinch() {
+    const [p1, p2] = [...activePointers.values()];
+    const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const midX = (p1.x + p2.x) / 2;
+    const midY = (p1.y + p2.y) / 2;
+
+    const bottomInset = deps.getBottomInset?.() ?? 0;
+    let nextCam = panByScreenDelta(deps.getCamera(), midX - state.lastMidX, midY - state.lastMidY, bottomInset);
+    if (state.lastDist > 8 && dist > 8) {
+      const nextZoom = clamp(
+        nextCam.zoom * (dist / state.lastDist),
+        CAMERA_LIMITS.MIN_ZOOM,
+        CAMERA_LIMITS.MAX_ZOOM
+      );
+      nextCam = zoomAtScreenPoint(nextCam, nextZoom, midX, midY, bottomInset);
+      deps.setCamera(nextCam);
+      deps.onHudUpdate();
+    } else {
+      deps.setCamera(nextCam);
+    }
+
+    state.lastDist = dist;
+    state.lastMidX = midX;
+    state.lastMidY = midY;
+    deps.onRender();
+  }
+
   function onPointerMove(event) {
     const pt = getCanvasPoint(event);
     if (activePointers.has(event.pointerId)) {
@@ -206,30 +254,7 @@ export function createInteractionController(canvas, deps) {
     }
 
     if (state.kind === INTERACTION_STATES.PINCHING && activePointers.size >= 2) {
-      const [p1, p2] = [...activePointers.values()];
-      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      const midX = (p1.x + p2.x) / 2;
-      const midY = (p1.y + p2.y) / 2;
-
-      const bottomInset = deps.getBottomInset?.() ?? 0;
-      let nextCam = panByScreenDelta(deps.getCamera(), midX - state.lastMidX, midY - state.lastMidY, bottomInset);
-      if (state.lastDist > 8 && dist > 8) {
-        const nextZoom = clamp(
-          nextCam.zoom * (dist / state.lastDist),
-          CAMERA_LIMITS.MIN_ZOOM,
-          CAMERA_LIMITS.MAX_ZOOM
-        );
-        nextCam = zoomAtScreenPoint(nextCam, nextZoom, midX, midY, bottomInset);
-        deps.setCamera(nextCam);
-        deps.onHudUpdate();
-      } else {
-        deps.setCamera(nextCam);
-      }
-
-      state.lastDist = dist;
-      state.lastMidX = midX;
-      state.lastMidY = midY;
-      deps.onRender();
+      updatePinch();
       return;
     }
 
@@ -272,33 +297,7 @@ export function createInteractionController(canvas, deps) {
     const snapStep = event.shiftKey ? 0.5 : 1;
 
     if (state.kind === INTERACTION_STATES.MOVING_BUILDING) {
-      const dxWorld = world.x - state.startWorldX;
-      if (Math.abs(dxWorld) > 1.5) state.moved = true;
-      if (state.moved) {
-        let nextX = Math.round((state.initialX + dxWorld) / snapStep) * snapStep;
-        if (!event.shiftKey) {
-          const moving = deps.store.getById(state.buildingId);
-          const snapped = computeSmartSnapX(moving, nextX, deps.store.getAll());
-          nextX = snapped.x;
-          activeSmartGuides = snapped.guides;
-        } else {
-          if (state.kind === INTERACTION_STATES.MEASURING) {
-      const pt = getCanvasPoint(event);
-      const endWorld = screenToWorld(deps.getCamera(), pt.x, pt.y);
-      const endPt = { x: endWorld.x, y: Math.max(0, endWorld.y) };
-      deps.onMeasurementChange?.(
-        computeMeasurement(state.startWorld, endPt, { snapAngle: event.shiftKey })
-      );
-      transition({ kind: INTERACTION_STATES.IDLE });
-      updateHoverCursor(pt);
-      return;
-    }
-
-    activeSmartGuides = [];
-        }
-        deps.store.update(state.buildingId, { x: nextX, userEdited: true });
-        deps.onBuildingMutated({ recordHistory: false });
-      }
+      moveDraggedBuilding(event, world, snapStep);
       return;
     }
 
@@ -307,10 +306,10 @@ export function createInteractionController(canvas, deps) {
       if (!result) return;
       state.mutated = true;
       if (result.type === 'zone') {
-        deps.store.updateZone(result.buildingId, result.zoneId, result.patch);
-        deps.store.update(result.buildingId, { userEdited: true });
+        deps.store.updateZone(result.buildingKey, result.zoneKey, result.patch);
+        deps.store.update(result.buildingKey, { userEdited: true });
       } else {
-        deps.store.update(result.buildingId, { ...result.patch, userEdited: true });
+        deps.store.update(result.buildingKey, { ...result.patch, userEdited: true });
       }
       deps.onBuildingMutated({ recordHistory: false });
     }
@@ -354,7 +353,7 @@ export function createInteractionController(canvas, deps) {
       deps.onDragEnd?.(Boolean(state.mutated));
     }
 
-    if (state.kind === INTERACTION_STATES.PANNING && !state.moved && deps.getSelectedId()) {
+    if (state.kind === INTERACTION_STATES.PANNING && !state.moved && deps.getSelectedKey()) {
       deps.onSelectBuilding(null);
     }
 
@@ -364,8 +363,8 @@ export function createInteractionController(canvas, deps) {
 
   function onPointerLeave() {
     pointerWorld = null;
-    if (state.kind === INTERACTION_STATES.IDLE && hoveredId) {
-      hoveredId = null;
+    if (state.kind === INTERACTION_STATES.IDLE && hoveredBuildingKey) {
+      hoveredBuildingKey = null;
     }
     deps.onRender();
   }
@@ -470,13 +469,13 @@ export function createInteractionController(canvas, deps) {
 
   return {
     getState: () => state.kind,
-    getHoveredId: () => hoveredId,
+    getHoveredKey: () => hoveredBuildingKey,
     getSmartGuides: () => activeSmartGuides,
     isResizingWidth: () =>
       state.kind === INTERACTION_STATES.RESIZING_HANDLE &&
       (state.handleKind === 'resize-width-left' || state.handleKind === 'resize-width-right'),
-    clearHoverIf: (id) => {
-      if (hoveredId === id) hoveredId = null;
+    clearHoverIf: (key) => {
+      if (hoveredBuildingKey === key) hoveredBuildingKey = null;
     },
     getPointerWorld: () => pointerWorld,
     destroy,

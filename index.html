@@ -422,6 +422,7 @@
                       <span data-icon="upload" data-icon-size="12"></span>
                       <span>Import</span>
                     </button>
+                    <label for="input-import-file" class="visually-hidden">Import a skyline save file</label>
                     <input type="file" id="input-import-file" accept=".json,application/json" hidden />
                     <div class="export-menu-wrap">
                       <button type="button" class="btn btn-ghost btn-2xs" id="btn-export-menu" aria-haspopup="menu" aria-expanded="false">
@@ -988,6 +989,7 @@
         <h2 id="palette-dialog-title">Command Palette</h2>
         <button type="button" class="btn btn-ghost btn-xs btn-panel-close" id="btn-close-palette" aria-label="Close command palette">&times;</button>
       </div>
+      <label for="palette-input" class="visually-hidden">Search commands and buildings</label>
       <input type="text" id="palette-input" class="palette-input" placeholder="Type a command or building name…" autocomplete="off" />
       <ul class="palette-list" id="palette-list" role="list"></ul>
     </dialog>
@@ -1213,6 +1215,7 @@
       </div>
       <div class="trace-panel-actions">
         <button type="button" class="btn btn-xs" id="btn-trace-upload">Load Image&hellip;</button>
+        <label for="input-trace-file" class="visually-hidden">Load a reference image</label>
         <input type="file" id="input-trace-file" accept="image/*" hidden />
         <label class="zone-divider-toggle" for="input-trace-visible">
           <input type="checkbox" id="input-trace-visible" checked />

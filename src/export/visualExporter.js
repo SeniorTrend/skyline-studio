@@ -14,8 +14,8 @@ import { getVisibleWorldMetrics, worldToScreen } from '../camera.js';
 import { drawBuilding, computeSteppedSilhouetteSegments } from '../render/buildingRenderer.js';
 import { drawElevationGrid, drawGroundPlane, drawSkyBackdrop } from '../render/environment.js';
 
-function resolveTone(toneId, { highContrast = false, isDusk = false } = {}) {
-  return highContrast ? resolveHighContrastTone(toneId, { isDusk }) : getTone(toneId);
+function resolveTone(toneKey, { highContrast = false, isDusk = false } = {}) {
+  return highContrast ? resolveHighContrastTone(toneKey, { isDusk }) : getTone(toneKey);
 }
 
 function escXml(str) {
@@ -38,21 +38,21 @@ export function exportBuildingToSvg(building, { highContrast = false, isDusk = f
   if (!building) return '';
   const tone = resolveTone(building.tone, { highContrast, isDusk });
   const struct = computeStructureMetrics(building);
-  const bh = getBulkheadRect(building);
+  const bulkhead = getBulkheadRect(building);
 
-  const minX = Math.min(struct.bulkLeft, bh.baseLeft ?? bh.x, bh.topLeft ?? bh.x);
-  const maxX = Math.max(struct.bulkRight, bh.baseRight ?? (bh.x + bh.width), bh.topRight ?? (bh.x + bh.width));
-  const maxY = Math.max(building.totalHeight, building.height, bh.yTop || 0);
+  const minX = Math.min(struct.bulkLeft, bulkhead.baseLeft ?? bulkhead.x, bulkhead.topLeft ?? bulkhead.x);
+  const maxX = Math.max(struct.bulkRight, bulkhead.baseRight ?? (bulkhead.x + bulkhead.width), bulkhead.topRight ?? (bulkhead.x + bulkhead.width));
+  const maxY = Math.max(building.totalHeight, building.height, bulkhead.yTop || 0);
 
   const originX = minX - paddingM;
   const svgW = Math.max(10, Math.ceil(maxX - minX + paddingM * 2));
   const svgH = Math.max(10, Math.ceil(maxY + paddingM * 2));
   const groundY = svgH - paddingM;
 
-  const toSvgX = (wx) => wx - originX;
+  const toSvgX = (worldX) => worldX - originX;
   const toSvgY = (wy) => groundY - wy;
 
-  const zms = Array.isArray(building.zoneMetrics) ? building.zoneMetrics : [];
+  const zoneGeometries = Array.isArray(building.zoneGeometries) ? building.zoneGeometries : [];
   const defs = [
     `<linearGradient id="bodyGrad" x1="0" y1="0" x2="1" y2="0">` +
       `<stop offset="0%" stop-color="${escXml(tone.fill)}"/>` +
@@ -66,19 +66,19 @@ export function exportBuildingToSvg(building, { highContrast = false, isDusk = f
       `</linearGradient>`,
   ];
 
-  const zonePolys = zms.map((zm, zi) => {
-    const clipTopY = bh.isIntegrated && zi === zms.length - 1 && bh.yBottom < zm.yTop ? bh.yBottom : zm.yTop;
-    const topSpan = clipTopY < zm.yTop ? getZoneSpanAtY(zm, clipTopY) : { xLeft: zm.topLeft ?? zm.xLeft, xRight: zm.topRight ?? zm.xRight };
-    const bL = toSvgX(zm.baseLeft ?? zm.xLeft);
-    const bR = toSvgX(zm.baseRight ?? zm.xRight);
-    const tL = toSvgX(topSpan.xLeft);
-    const tR = toSvgX(topSpan.xRight);
-    const bot = toSvgY(zm.yBottom);
+  const zonePolys = zoneGeometries.map((zoneGeometry, zoneIndex) => {
+    const clipTopY = bulkhead.isIntegrated && zoneIndex === zoneGeometries.length - 1 && bulkhead.yBottom < zoneGeometry.yTop ? bulkhead.yBottom : zoneGeometry.yTop;
+    const topSpan = clipTopY < zoneGeometry.yTop ? getZoneSpanAtY(zoneGeometry, clipTopY) : { xLeft: zoneGeometry.topLeft ?? zoneGeometry.xLeft, xRight: zoneGeometry.topRight ?? zoneGeometry.xRight };
+    const baseLeft = toSvgX(zoneGeometry.baseLeft ?? zoneGeometry.xLeft);
+    const baseRight = toSvgX(zoneGeometry.baseRight ?? zoneGeometry.xRight);
+    const topLeft = toSvgX(topSpan.xLeft);
+    const topRight = toSvgX(topSpan.xRight);
+    const bot = toSvgY(zoneGeometry.yBottom);
     const top = toSvgY(clipTopY);
     defs.push(
-      `<clipPath id="zoneClip-${zi}"><polygon points="${fmt(bL)},${fmt(bot)} ${fmt(bR)},${fmt(bot)} ${fmt(tR)},${fmt(top)} ${fmt(tL)},${fmt(top)}"/></clipPath>`
+      `<clipPath id="zoneClip-${zoneIndex}"><polygon points="${fmt(baseLeft)},${fmt(bot)} ${fmt(baseRight)},${fmt(bot)} ${fmt(topRight)},${fmt(top)} ${fmt(topLeft)},${fmt(top)}"/></clipPath>`
     );
-    return { zm, zi, baseLeft: bL, baseRight: bR, topLeft: tL, topRight: tR, bottom: bot, top };
+    return { zoneGeometry, zoneIndex, baseLeft, baseRight, topLeft, topRight, bottom: bot, top };
   });
 
   const parts = [];
@@ -99,107 +99,21 @@ export function exportBuildingToSvg(building, { highContrast = false, isDusk = f
 
   // Lobby bays & mechanical zones inside clipped polygons
   for (const p of zonePolys) {
-    const { zm } = p;
-    if (zm.kind === 'lobby') {
-      const zL = Math.min(p.baseLeft, p.topLeft);
-      const zR = Math.max(p.baseRight, p.topRight);
-      const zW = Math.max(2, zR - zL);
-      const lobbyMeters = zm.width || building.width;
-      const bayCount = Math.floor(lobbyMeters / (lobbyMeters >= 48 ? 6.5 : 5.0));
-      let mullions = '';
-      if (bayCount >= 2) {
-        for (let i = 1; i < bayCount; i++) {
-          const mx = zL + (zW * i) / bayCount;
-          mullions += `<line x1="${fmt(mx)}" y1="${fmt(p.top + 1)}" x2="${fmt(mx)}" y2="${fmt(p.bottom - 1)}" stroke="rgba(248,251,255,0.44)" stroke-width="0.9"/>`;
-        }
-      }
-      parts.push(
-        `<g clip-path="url(#zoneClip-${p.zi})">` +
-          `<rect x="${fmt(zL)}" y="${fmt(p.top)}" width="${fmt(zW)}" height="${fmt(p.bottom - p.top)}" fill="${escXml(tone.lobbyFill)}" opacity="0.55"/>` +
-          mullions +
-          `</g>`
-      );
-    } else if (zm.kind === 'mechanical') {
-      const zL = Math.min(p.baseLeft, p.topLeft);
-      const zR = Math.max(p.baseRight, p.topRight);
-      const zW = Math.max(2, zR - zL);
-      const zH = Math.max(2, p.bottom - p.top);
-      const style = zm.mechStyle || 'barcode';
-      let inner = `<rect x="${fmt(zL)}" y="${fmt(p.top)}" width="${fmt(zW)}" height="${fmt(zH)}" fill="${escXml(tone.mechFill)}" opacity="0.55"/>`;
-      if (style === 'barcode') {
-        const fw = zm.barcodeFacadeWidth ?? 3.0;
-        const lw = zm.barcodeLouverWidth ?? 2.0;
-        const cyc = fw + lw;
-        const spanW = zW * (zm.barcodeSpanRatio ?? 1.0);
-        const sL = zL + (zW - spanW) / 2;
-        const sR = sL + spanW;
-        for (let x = sL; x < sR; x += cyc) {
-          const w = Math.min(lw, sR - x);
-          if (w > 0.2) {
-            inner += `<rect x="${fmt(x)}" y="${fmt(p.top)}" width="${fmt(w)}" height="${fmt(zH)}" fill="${escXml(tone.mechBarFill)}" opacity="0.72"/>`;
-          }
-        }
-      } else if (style === 'bar') {
-        const bw = Math.max(4, zW * (zm.barWidthRatio ?? 0.58));
-        const bx = zL + (zW - bw) / 2;
-        const bhH = Math.max(2, zH * (zm.barHeightRatio ?? 0.68));
-        const by = p.top + (zH - bhH) / 2;
-        inner += `<rect x="${fmt(bx)}" y="${fmt(by)}" width="${fmt(bw)}" height="${fmt(bhH)}" fill="${escXml(tone.mechBarFill)}" stroke="${escXml(tone.mechLine)}" stroke-width="0.9" opacity="0.85"/>`;
-      }
-      parts.push(`<g clip-path="url(#zoneClip-${p.zi})">${inner}</g>`);
+    const { zoneGeometry } = p;
+    if (zoneGeometry.kind === 'lobby') {
+      appendLobby(p, zoneGeometry);
+    } else if (zoneGeometry.kind === 'mechanical') {
+      appendMechanicalBand(p, zoneGeometry);
     }
   }
 
-  // Floor slab lines (outside integrated crown)
-  const floorLines = [];
-  for (const fl of building.floors || []) {
-    if (fl.inIntegratedCrown) continue;
-    if (!bh.isIntegrated && Math.abs(fl.yTop - building.height) < 0.08) continue;
-    const y = toSvgY(fl.yTop);
-    const x1 = toSvgX(fl.topLeft ?? fl.xLeft ?? building.x) + 0.5;
-    const x2 = toSvgX(fl.topRight ?? fl.xRight ?? building.x + building.width) - 0.5;
-    if (x2 > x1) {
-      floorLines.push(`<line x1="${fmt(x1)}" y1="${fmt(y)}" x2="${fmt(x2)}" y2="${fmt(y)}"/>`);
-    }
-  }
-  if (floorLines.length > 0) {
-    parts.push(`<g stroke="${escXml(tone.floorLine)}" stroke-width="0.8">${floorLines.join('')}</g>`);
-  }
+  appendSlabs();
 
-  // Bulkhead / Integrated Equilateral Crown
-  const bhBL = toSvgX(bh.baseLeft ?? bh.x);
-  const bhBR = toSvgX(bh.baseRight ?? bh.x + bh.width);
-  const bhTL = toSvgX(bh.topLeft ?? bh.baseLeft ?? bh.x);
-  const bhTR = toSvgX(bh.topRight ?? bh.baseRight ?? bh.x + bh.width);
-  const bhBot = toSvgY(bh.yBottom);
-  const bhTop = toSvgY(bh.yTop);
-  const bhPts = `${fmt(bhBL)},${fmt(bhBot)} ${fmt(bhBR)},${fmt(bhBot)} ${fmt(bhTR)},${fmt(bhTop)} ${fmt(bhTL)},${fmt(bhTop)}`;
-  if (bh.isIntegrated) {
-    defs.push(`<clipPath id="bhCrownClip"><polygon points="${bhPts}"/></clipPath>`);
-    let crownFloors = '';
-    for (const fl of building.floors || []) {
-      if (!fl.inIntegratedCrown) continue;
-      const fy = toSvgY(fl.yTop);
-      const fx1 = toSvgX(fl.topLeft ?? fl.xLeft);
-      const fx2 = toSvgX(fl.topRight ?? fl.xRight);
-      if (fx2 > fx1) {
-        crownFloors += `<line x1="${fmt(fx1)}" y1="${fmt(fy)}" x2="${fmt(fx2)}" y2="${fmt(fy)}" stroke="${escXml(tone.floorLine)}" stroke-width="0.8"/>`;
-      }
-    }
-    parts.push(
-      `<polygon points="${bhPts}" fill="url(#bodyGrad)"/>` +
-        `<g clip-path="url(#bhCrownClip)">${crownFloors}</g>` +
-        `<polyline points="${fmt(bhBL)},${fmt(bhBot)} ${fmt(bhTL)},${fmt(bhTop)} ${fmt(bhBR)},${fmt(bhBot)}" fill="none" stroke="${escXml(tone.stroke)}" stroke-width="1"/>`
-    );
-  } else {
-    parts.push(
-      `<polygon points="${bhPts}" fill="url(#bhGrad)" stroke="${escXml(tone.stroke)}" stroke-width="1"/>`
-    );
-  }
+  appendBulkhead();
 
   // Exterior silhouette border
   const segments = computeSteppedSilhouetteSegments(zonePolys, {
-    omitTopEdge: bh.isIntegrated && bh.integratedFloors > 0,
+    omitTopEdge: bulkhead.isIntegrated && bulkhead.integratedFloors > 0,
   });
   const pathD = segments.map((s) => `M${fmt(s.x1)} ${fmt(s.y1)} L${fmt(s.x2)} ${fmt(s.y2)}`).join(' ');
   if (pathD) {
@@ -213,6 +127,108 @@ export function exportBuildingToSvg(building, { highContrast = false, isDusk = f
     `  ${parts.join('\n  ')}\n` +
     `</svg>\n`
   );
+
+  function appendLobby(p, zoneGeometry) {
+    const zoneLeft = Math.min(p.baseLeft, p.topLeft);
+    const zoneRight = Math.max(p.baseRight, p.topRight);
+    const zoneWidth = Math.max(2, zoneRight - zoneLeft);
+    const lobbyMeters = zoneGeometry.width || building.width;
+    const bayCount = Math.floor(lobbyMeters / (lobbyMeters >= 48 ? 6.5 : 5.0));
+    let mullions = '';
+    if (bayCount >= 2) {
+      for (let i = 1; i < bayCount; i++) {
+        const mx = zoneLeft + (zoneWidth * i) / bayCount;
+        mullions += `<line x1="${fmt(mx)}" y1="${fmt(p.top + 1)}" x2="${fmt(mx)}" y2="${fmt(p.bottom - 1)}" stroke="rgba(248,251,255,0.44)" stroke-width="0.9"/>`;
+      }
+    }
+    parts.push(
+      `<g clip-path="url(#zoneClip-${p.zoneIndex})">` +
+        `<rect x="${fmt(zoneLeft)}" y="${fmt(p.top)}" width="${fmt(zoneWidth)}" height="${fmt(p.bottom - p.top)}" fill="${escXml(tone.lobbyFill)}" opacity="0.55"/>` +
+        mullions +
+        `</g>`
+    );
+  }
+
+  function appendMechanicalBand(p, zoneGeometry) {
+    const zoneLeft = Math.min(p.baseLeft, p.topLeft);
+    const zoneRight = Math.max(p.baseRight, p.topRight);
+    const zoneWidth = Math.max(2, zoneRight - zoneLeft);
+    const zoneHeight = Math.max(2, p.bottom - p.top);
+    const style = zoneGeometry.mechStyle || 'barcode';
+    let inner = `<rect x="${fmt(zoneLeft)}" y="${fmt(p.top)}" width="${fmt(zoneWidth)}" height="${fmt(zoneHeight)}" fill="${escXml(tone.mechFill)}" opacity="0.55"/>`;
+    if (style === 'barcode') {
+      const facadeWidth = zoneGeometry.barcodeFacadeWidth ?? 3.0;
+      const louverWidth = zoneGeometry.barcodeLouverWidth ?? 2.0;
+      const cycleWidth = facadeWidth + louverWidth;
+      const spanW = zoneWidth * (zoneGeometry.barcodeSpanRatio ?? 1.0);
+      const spanLeft = zoneLeft + (zoneWidth - spanW) / 2;
+      const spanRight = spanLeft + spanW;
+      for (let x = spanLeft; x < spanRight; x += cycleWidth) {
+        const w = Math.min(louverWidth, spanRight - x);
+        if (w > 0.2) {
+          inner += `<rect x="${fmt(x)}" y="${fmt(p.top)}" width="${fmt(w)}" height="${fmt(zoneHeight)}" fill="${escXml(tone.mechBarFill)}" opacity="0.72"/>`;
+        }
+      }
+    } else if (style === 'bar') {
+      const bw = Math.max(4, zoneWidth * (zoneGeometry.barWidthRatio ?? 0.58));
+      const bx = zoneLeft + (zoneWidth - bw) / 2;
+      const bhH = Math.max(2, zoneHeight * (zoneGeometry.barHeightRatio ?? 0.68));
+      const by = p.top + (zoneHeight - bhH) / 2;
+      inner += `<rect x="${fmt(bx)}" y="${fmt(by)}" width="${fmt(bw)}" height="${fmt(bhH)}" fill="${escXml(tone.mechBarFill)}" stroke="${escXml(tone.mechLine)}" stroke-width="0.9" opacity="0.85"/>`;
+    }
+    parts.push(`<g clip-path="url(#zoneClip-${p.zoneIndex})">${inner}</g>`);
+  }
+
+  function appendSlabs() {
+    // Floor slab lines (outside integrated crown)
+    const floorLines = [];
+    for (const floor of building.floors || []) {
+      if (floor.inIntegratedCrown) continue;
+      if (!bulkhead.isIntegrated && Math.abs(floor.yTop - building.height) < 0.08) continue;
+      const y = toSvgY(floor.yTop);
+      const x1 = toSvgX(floor.topLeft ?? floor.xLeft ?? building.x) + 0.5;
+      const x2 = toSvgX(floor.topRight ?? floor.xRight ?? building.x + building.width) - 0.5;
+      if (x2 > x1) {
+        floorLines.push(`<line x1="${fmt(x1)}" y1="${fmt(y)}" x2="${fmt(x2)}" y2="${fmt(y)}"/>`);
+      }
+    }
+    if (floorLines.length > 0) {
+      parts.push(`<g stroke="${escXml(tone.floorLine)}" stroke-width="0.8">${floorLines.join('')}</g>`);
+    }
+  }
+
+  function appendBulkhead() {
+    // Bulkhead / Integrated Equilateral Crown
+    const bhBL = toSvgX(bulkhead.baseLeft ?? bulkhead.x);
+    const bhBR = toSvgX(bulkhead.baseRight ?? bulkhead.x + bulkhead.width);
+    const bhTL = toSvgX(bulkhead.topLeft ?? bulkhead.baseLeft ?? bulkhead.x);
+    const bhTR = toSvgX(bulkhead.topRight ?? bulkhead.baseRight ?? bulkhead.x + bulkhead.width);
+    const bhBot = toSvgY(bulkhead.yBottom);
+    const bhTop = toSvgY(bulkhead.yTop);
+    const bhPts = `${fmt(bhBL)},${fmt(bhBot)} ${fmt(bhBR)},${fmt(bhBot)} ${fmt(bhTR)},${fmt(bhTop)} ${fmt(bhTL)},${fmt(bhTop)}`;
+    if (bulkhead.isIntegrated) {
+      defs.push(`<clipPath id="bhCrownClip"><polygon points="${bhPts}"/></clipPath>`);
+      let crownFloors = '';
+      for (const floor of building.floors || []) {
+        if (!floor.inIntegratedCrown) continue;
+        const fy = toSvgY(floor.yTop);
+        const fx1 = toSvgX(floor.topLeft ?? floor.xLeft);
+        const fx2 = toSvgX(floor.topRight ?? floor.xRight);
+        if (fx2 > fx1) {
+          crownFloors += `<line x1="${fmt(fx1)}" y1="${fmt(fy)}" x2="${fmt(fx2)}" y2="${fmt(fy)}" stroke="${escXml(tone.floorLine)}" stroke-width="0.8"/>`;
+        }
+      }
+      parts.push(
+        `<polygon points="${bhPts}" fill="url(#bodyGrad)"/>` +
+          `<g clip-path="url(#bhCrownClip)">${crownFloors}</g>` +
+          `<polyline points="${fmt(bhBL)},${fmt(bhBot)} ${fmt(bhTL)},${fmt(bhTop)} ${fmt(bhBR)},${fmt(bhBot)}" fill="none" stroke="${escXml(tone.stroke)}" stroke-width="1"/>`
+      );
+    } else {
+      parts.push(
+        `<polygon points="${bhPts}" fill="url(#bhGrad)" stroke="${escXml(tone.stroke)}" stroke-width="1"/>`
+      );
+    }
+  }
 }
 
 /**
@@ -224,11 +240,11 @@ export function exportBuildingToPngBlob(
 ) {
   if (!building || typeof document === 'undefined') return Promise.resolve(null);
   const struct = computeStructureMetrics(building);
-  const bh = getBulkheadRect(building);
+  const bulkhead = getBulkheadRect(building);
 
-  const minX = Math.min(struct.bulkLeft, bh.baseLeft ?? bh.x, bh.topLeft ?? bh.x);
-  const maxX = Math.max(struct.bulkRight, bh.baseRight ?? (bh.x + bh.width), bh.topRight ?? (bh.x + bh.width));
-  const maxY = Math.max(building.totalHeight, building.height, bh.yTop || 0);
+  const minX = Math.min(struct.bulkLeft, bulkhead.baseLeft ?? bulkhead.x, bulkhead.topLeft ?? bulkhead.x);
+  const maxX = Math.max(struct.bulkRight, bulkhead.baseRight ?? (bulkhead.x + bulkhead.width), bulkhead.topRight ?? (bulkhead.x + bulkhead.width));
+  const maxY = Math.max(building.totalHeight, building.height, bulkhead.yTop || 0);
 
   const width = Math.min(16384, Math.max(16, Math.ceil(maxX - minX + paddingM * 2)));
   const height = Math.min(16384, Math.max(16, Math.ceil(maxY + paddingM * 2)));

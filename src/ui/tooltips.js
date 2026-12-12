@@ -1,6 +1,25 @@
 // Universal Rich Studio Tooltip engine shared by both Classic Studio UI and Pro Ribbon UI.
 // Guarantees crisp, consistent tooltips on every interactive button, tab, swatch, input, and menu entry.
 
+// Consume each complete note once, even when many opening parentheses are unmatched.
+export function stripTooltipNotes(text) {
+  return text.replace(/[^\n\r\u2028\u2029]+/g, stripLineNotes);
+}
+
+function stripLineNotes(text) {
+  let result = '';
+  let start = 0;
+  while (start < text.length) {
+    const open = text.indexOf('(', start);
+    if (open === -1) break;
+    const end = text.indexOf(')', open + 1);
+    if (end === -1) break;
+    result += text.slice(start, open);
+    start = end + 1;
+  }
+  return result + text.slice(start);
+}
+
 export function createTooltipController({ onHoverChange = null } = {}) {
   let tipEl = document.getElementById('rich-tooltip');
   if (!tipEl) {
@@ -114,10 +133,34 @@ export function createTooltipController({ onHoverChange = null } = {}) {
 
   function lookupGlossary(text) {
     if (!text) return '';
-    const norm = text.toLowerCase().replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').trim();
+    const norm = stripTooltipNotes(text).toLowerCase().replace(/\s+/g, ' ').trim();
     if (LABEL_GLOSSARY[norm]) return LABEL_GLOSSARY[norm];
     for (const [key, val] of Object.entries(LABEL_GLOSSARY)) {
       if (norm.startsWith(key)) return val;
+    }
+    return '';
+  }
+
+  function describeControl(el, title, ownText) {
+    const gloss = lookupGlossary(title) || lookupGlossary(ownText);
+    if (gloss) {
+      return gloss;
+    } else if (el.tagName === 'INPUT' || el.tagName === 'SELECT') {
+      return `Adjust ${title.toLowerCase()}.`;
+    } else if (el.classList.contains('roster-item-btn')) {
+      return 'Click to select and inspect this building. Right-click for quick actions.';
+    } else if (el.classList.contains('save-item-btn')) {
+      return 'Click to load this browser savefile as your active skyline.';
+    } else if (el.classList.contains('scale-readout')) {
+      return 'Current metric elevation scale (1:1 default means 1 meter = 1 CSS pixel).';
+    } else if (el.classList.contains('viewport-readout')) {
+      return 'Visible world corridor dimensions in meters (width × height).';
+    } else if (el.classList.contains('floor-summary')) {
+      return 'Layer, structural roof height, compulsory bulkhead height, architectural tip, and total floor count.';
+    } else if (el.classList.contains('building-count')) {
+      return 'Active building count out of the 100-building per-savefile limit.';
+    } else if (el.classList.contains('save-status-text')) {
+      return 'Live browser autosave status for the active savefile.';
     }
     return '';
   }
@@ -149,26 +192,7 @@ export function createTooltipController({ onHoverChange = null } = {}) {
       title = aria || labelText || (ownText.length <= 48 ? ownText : ownText.slice(0, 48)) || el.getAttribute('placeholder') || '';
       if (!title) return null;
 
-      const gloss = lookupGlossary(title) || lookupGlossary(ownText);
-      if (gloss) {
-        desc = gloss;
-      } else if (el.tagName === 'INPUT' || el.tagName === 'SELECT') {
-        desc = `Adjust ${title.toLowerCase()}.`;
-      } else if (el.classList.contains('roster-item-btn')) {
-        desc = 'Click to select and inspect this building. Right-click for quick actions.';
-      } else if (el.classList.contains('save-item-btn')) {
-        desc = 'Click to load this browser savefile as your active skyline.';
-      } else if (el.classList.contains('scale-readout')) {
-        desc = 'Current metric elevation scale (1:1 default means 1 meter = 1 CSS pixel).';
-      } else if (el.classList.contains('viewport-readout')) {
-        desc = 'Visible world corridor dimensions in meters (width × height).';
-      } else if (el.classList.contains('floor-summary')) {
-        desc = 'Layer, structural roof height, compulsory bulkhead height, architectural tip, and total floor count.';
-      } else if (el.classList.contains('building-count')) {
-        desc = 'Active building count out of the 100-building per-savefile limit.';
-      } else if (el.classList.contains('save-status-text')) {
-        desc = 'Live browser autosave status for the active savefile.';
-      }
+      desc = describeControl(el, title, ownText);
     }
 
     if (!title && desc) {

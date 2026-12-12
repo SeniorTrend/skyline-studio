@@ -83,22 +83,22 @@ export function createSceneCache() {
 }
 
 /**
- * Pool of offscreen canvases keyed by layer ID (plus backdrop) for per-layer caching.
+ * Pool of offscreen canvases indexed by layer key (plus backdrop) for per-layer caching.
  */
 export function createLayerCachePool({
   createCanvas = () => (typeof document !== 'undefined' ? document.createElement('canvas') : null),
 } = {}) {
   const entries = new Map();
 
-  function getContext(id, pixelW, pixelH) {
-    let entry = entries.get(id);
+  function getContext(layerKey, pixelW, pixelH) {
+    let entry = entries.get(layerKey);
     if (!entry) {
       const canvas = createCanvas();
       if (!canvas) return null;
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
       entry = { canvas, ctx, lastKey: '' };
-      entries.set(id, entry);
+      entries.set(layerKey, entry);
     }
     if (entry.canvas.width !== pixelW || entry.canvas.height !== pixelH) {
       entry.canvas.width = pixelW;
@@ -108,26 +108,26 @@ export function createLayerCachePool({
     return entry.ctx;
   }
 
-  function getCanvas(id) {
-    return entries.get(id)?.canvas || null;
+  function getCanvas(layerKey) {
+    return entries.get(layerKey)?.canvas || null;
   }
 
-  function isHit(id, key) {
-    const entry = entries.get(id);
+  function isHit(layerKey, key) {
+    const entry = entries.get(layerKey);
     return Boolean(entry && entry.lastKey === key);
   }
 
-  function markKey(id, key) {
-    const entry = entries.get(id);
+  function markKey(layerKey, key) {
+    const entry = entries.get(layerKey);
     if (entry) entry.lastKey = key;
   }
 
-  function pruneExcept(activeIds) {
-    for (const [id, entry] of entries.entries()) {
-      if (!activeIds.has(id)) {
+  function pruneExcept(activeKeys) {
+    for (const [layerKey, entry] of entries.entries()) {
+      if (!activeKeys.has(layerKey)) {
         entry.canvas.width = 0;
         entry.canvas.height = 0;
-        entries.delete(id);
+        entries.delete(layerKey);
       }
     }
   }

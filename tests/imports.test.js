@@ -19,26 +19,31 @@ function walkJs(dir, out = []) {
   return out;
 }
 
+function collectExports(files) {
+  const exportsByFile = new Map();
+
+  for (const f of files) {
+    const src = fs.readFileSync(f, 'utf8');
+    const ex = new Set();
+    for (const m of src.matchAll(/export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z0-9_$]+)/g)) {
+      ex.add(m[1]);
+    }
+    for (const m of src.matchAll(/export\s*\{([^}]+)\}/g)) {
+      for (const part of m[1].split(',')) {
+        const clean = part.trim().split(/\s+/);
+        const name = clean.at(-1);
+        if (name) ex.add(name);
+      }
+    }
+    exportsByFile.set(f, ex);
+  }
+  return exportsByFile;
+}
+
 describe('ES module import/export integrity (src/**/*.js)', () => {
   test('every named import resolves to an exported symbol in its target module', () => {
     const files = walkJs(SRC_ROOT);
-    const exportsByFile = new Map();
-
-    for (const f of files) {
-      const src = fs.readFileSync(f, 'utf8');
-      const ex = new Set();
-      for (const m of src.matchAll(/export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z0-9_$]+)/g)) {
-        ex.add(m[1]);
-      }
-      for (const m of src.matchAll(/export\s*\{([^}]+)\}/g)) {
-        for (const part of m[1].split(',')) {
-          const clean = part.trim().split(/\s+as\s+/);
-          const name = (clean[1] || clean[0]).trim();
-          if (name) ex.add(name);
-        }
-      }
-      exportsByFile.set(f, ex);
-    }
+    const exportsByFile = collectExports(files);
 
     const errors = [];
     for (const f of files) {
@@ -51,7 +56,7 @@ describe('ES module import/export integrity (src/**/*.js)', () => {
           continue;
         }
         for (const part of m[1].split(',')) {
-          const clean = part.trim().split(/\s+as\s+/);
+          const clean = part.trim().split(/\s+/);
           const name = clean[0].trim();
           if (name && !ex.has(name)) {
             errors.push(

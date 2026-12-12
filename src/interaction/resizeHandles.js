@@ -19,24 +19,24 @@ export function findRoofResizeZone(building) {
  *   - Setbacks present & no highlight -> highest occupied/mechanical zone
  *   - Uniform tower -> 'global' (all zones + site width together)
  */
-export function resolveWidthDragTarget(building, { activeTab = 'structure', highlightedZoneId = null } = {}) {
-  if (!building) return { mode: 'site', zoneId: null };
+export function resolveWidthDragTarget(building, { activeTab = 'structure', highlightedZoneKey = null } = {}) {
+  if (!building) return { mode: 'site', zoneKey: null };
   if (activeTab === 'general') {
-    return { mode: 'site', zoneId: null };
+    return { mode: 'site', zoneKey: null };
   }
-  if (highlightedZoneId && building.zones.some((z) => z.id === highlightedZoneId)) {
-    return { mode: 'zone', zoneId: highlightedZoneId };
+  if (highlightedZoneKey && building.zones.some((z) => z.key === highlightedZoneKey)) {
+    return { mode: 'zone', zoneKey: highlightedZoneKey };
   }
   const struct = computeStructureMetrics(building);
   if (struct.hasSetbacks || struct.hasTaper) {
     for (let i = building.zones.length - 1; i >= 0; i--) {
       if (building.zones[i].kind !== 'lobby') {
-        return { mode: 'zone', zoneId: building.zones[i].id };
+        return { mode: 'zone', zoneKey: building.zones[i].key };
       }
     }
-    return { mode: 'zone', zoneId: building.zones[building.zones.length - 1]?.id || null };
+    return { mode: 'zone', zoneKey: building.zones[building.zones.length - 1]?.key || null };
   }
-  return { mode: 'global', zoneId: null };
+  return { mode: 'global', zoneKey: null };
 }
 
 /**
@@ -58,7 +58,7 @@ export function computeSmartSnapX(
   let bestGuide = null;
 
   for (const other of allBuildings) {
-    if (!other || other.id === movingBuilding.id || other.hidden) continue;
+    if (!other || other.key === movingBuilding.key || other.hidden) continue;
     const oLeft = other.x;
     const oRight = other.x + other.width;
     const candidates = [
@@ -85,18 +85,58 @@ export function computeSmartSnapX(
   };
 }
 
+function computeWidthPatch(initial, buildingKey, handleKind, widthDragTarget, world) {
+  const mode = widthDragTarget?.mode || 'site';
+  const zoneKey = widthDragTarget?.zoneKey || null;
+
+  if (mode === 'zone' && zoneKey) {
+    const initialZoneGeometry = initial.zoneGeometries?.find((z) => z.key === zoneKey);
+    const zoneLeft = initialZoneGeometry ? initialZoneGeometry.xLeft : initial.x;
+    const zoneRight = initialZoneGeometry ? initialZoneGeometry.xRight : initial.x + initial.width;
+    const nextWidth =
+      handleKind === 'resize-width-right'
+        ? Math.round(clamp(world.x - zoneLeft, LIMITS.MIN_ZONE_WIDTH, LIMITS.MAX_WIDTH))
+        : Math.round(clamp(zoneRight - world.x, LIMITS.MIN_ZONE_WIDTH, LIMITS.MAX_WIDTH));
+    return { type: 'zone', buildingKey, zoneKey, patch: { width: nextWidth } };
+  }
+
+  const isSiteLocked = mode === 'site' && initial.siteWidthLocked !== false;
+  const struct = computeStructureMetrics(initial);
+  const minW = isSiteLocked
+    ? Math.max(LIMITS.MIN_WIDTH, struct.largestStructuralWidth)
+    : LIMITS.MIN_WIDTH;
+
+  if (handleKind === 'resize-width-right') {
+    const nextWidth = Math.round(clamp(world.x - initial.x, minW, LIMITS.MAX_WIDTH));
+    if (mode === 'global') {
+      const nextZones = initial.zones.map((z) => ({ ...z, width: nextWidth }));
+      return { type: 'building', buildingKey, patch: { width: nextWidth, zones: nextZones } };
+    }
+    return { type: 'building', buildingKey, patch: { width: nextWidth } };
+  }
+
+  const fixedRight = initial.x + initial.width;
+  const nextWidth = Math.round(clamp(fixedRight - world.x, minW, LIMITS.MAX_WIDTH));
+  const nextX = roundTo(fixedRight - nextWidth, 1);
+  if (mode === 'global') {
+    const nextZones = initial.zones.map((z) => ({ ...z, width: nextWidth }));
+    return { type: 'building', buildingKey, patch: { x: nextX, width: nextWidth, zones: nextZones } };
+  }
+  return { type: 'building', buildingKey, patch: { x: nextX, width: nextWidth } };
+}
+
 /**
  * Computes the model patch for an active RESIZING_HANDLE interaction.
  * Returns null if the handle or target zone is not applicable.
  */
 export function computeResizeHandlePatch(
-  { handleKind, buildingId, targetZoneId, widthDragTarget = null, initial },
+  { handleKind, buildingKey, targetZoneKey, widthDragTarget = null, initial },
   world
 ) {
   if (!initial) return null;
 
-  if (handleKind === 'resize-height' && targetZoneId) {
-    const zInit = initial.zones.find((z) => z.id === targetZoneId);
+  if (handleKind === 'resize-height' && targetZoneKey) {
+    const zInit = initial.zones.find((z) => z.key === targetZoneKey);
     if (!zInit) return null;
     const otherHeight = initial.height - zInit.floors * zInit.floorHeight;
     const maxZoneSpan = Math.max(zInit.floorHeight, LIMITS.MAX_BUILDING_HEIGHT - otherHeight);
@@ -106,51 +146,15 @@ export function computeResizeHandlePatch(
       LIMITS.MIN_ZONE_FLOORS,
       LIMITS.MAX_ZONE_FLOORS
     );
-    return { type: 'zone', buildingId, zoneId: targetZoneId, patch: { floors: nextFloors } };
+    return { type: 'zone', buildingKey, zoneKey: targetZoneKey, patch: { floors: nextFloors } };
   }
 
   if (handleKind === 'resize-width-right' || handleKind === 'resize-width-left') {
-    const mode = widthDragTarget?.mode || 'site';
-    const zoneId = widthDragTarget?.zoneId || null;
-
-    if (mode === 'zone' && zoneId) {
-      const zmInit = initial.zoneMetrics?.find((z) => z.id === zoneId);
-      const zLeft = zmInit ? zmInit.xLeft : initial.x;
-      const zRight = zmInit ? zmInit.xRight : initial.x + initial.width;
-      const nextWidth =
-        handleKind === 'resize-width-right'
-          ? Math.round(clamp(world.x - zLeft, LIMITS.MIN_ZONE_WIDTH, LIMITS.MAX_WIDTH))
-          : Math.round(clamp(zRight - world.x, LIMITS.MIN_ZONE_WIDTH, LIMITS.MAX_WIDTH));
-      return { type: 'zone', buildingId, zoneId, patch: { width: nextWidth } };
-    }
-
-    const isSiteLocked = mode === 'site' && initial.siteWidthLocked !== false;
-    const struct = computeStructureMetrics(initial);
-    const minW = isSiteLocked
-      ? Math.max(LIMITS.MIN_WIDTH, struct.largestStructuralWidth)
-      : LIMITS.MIN_WIDTH;
-
-    if (handleKind === 'resize-width-right') {
-      const nextWidth = Math.round(clamp(world.x - initial.x, minW, LIMITS.MAX_WIDTH));
-      if (mode === 'global') {
-        const nextZones = initial.zones.map((z) => ({ ...z, width: nextWidth }));
-        return { type: 'building', buildingId, patch: { width: nextWidth, zones: nextZones } };
-      }
-      return { type: 'building', buildingId, patch: { width: nextWidth } };
-    }
-
-    const fixedRight = initial.x + initial.width;
-    const nextWidth = Math.round(clamp(fixedRight - world.x, minW, LIMITS.MAX_WIDTH));
-    const nextX = roundTo(fixedRight - nextWidth, 1);
-    if (mode === 'global') {
-      const nextZones = initial.zones.map((z) => ({ ...z, width: nextWidth }));
-      return { type: 'building', buildingId, patch: { x: nextX, width: nextWidth, zones: nextZones } };
-    }
-    return { type: 'building', buildingId, patch: { x: nextX, width: nextWidth } };
+    return computeWidthPatch(initial, buildingKey, handleKind, widthDragTarget, world);
   }
 
-  if (handleKind === 'resize-lobby' && targetZoneId) {
-    const zInit = initial.zones.find((z) => z.id === targetZoneId);
+  if (handleKind === 'resize-lobby' && targetZoneKey) {
+    const zInit = initial.zones.find((z) => z.key === targetZoneKey);
     if (!zInit) return null;
     const desiredPerFloor = clamp(
       world.y / zInit.floors,
@@ -158,7 +162,7 @@ export function computeResizeHandlePatch(
       LIMITS.MAX_ZONE_FLOOR_HEIGHT
     );
     const snapped = Math.round(desiredPerFloor * 2) / 2;
-    return { type: 'zone', buildingId, zoneId: targetZoneId, patch: { floorHeight: snapped } };
+    return { type: 'zone', buildingKey, zoneKey: targetZoneKey, patch: { floorHeight: snapped } };
   }
 
   return null;

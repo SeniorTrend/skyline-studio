@@ -67,13 +67,13 @@ export function resolveZoneHorizontalEnvelope(zone, { baseX = 0, baseWidth = 0 }
 /**
  * Pure helper: linear horizontal span `[xLeft, xRight, width]` inside a tapered/straight zone at `worldY`.
  */
-export function getZoneSpanAtY(zm, worldY) {
-  const baseLeft = Number.isFinite(zm?.baseLeft) ? zm.baseLeft : Number(zm?.xLeft || 0);
-  const baseRight = Number.isFinite(zm?.baseRight) ? zm.baseRight : Number(zm?.xRight || baseLeft);
-  const topLeft = Number.isFinite(zm?.topLeft) ? zm.topLeft : baseLeft;
-  const topRight = Number.isFinite(zm?.topRight) ? zm.topRight : baseRight;
-  const yBottom = Number(zm?.yBottom || 0);
-  const yTop = Number.isFinite(zm?.yTop) ? zm.yTop : yBottom;
+export function getZoneSpanAtY(zoneGeometry, worldY) {
+  const baseLeft = Number.isFinite(zoneGeometry?.baseLeft) ? zoneGeometry.baseLeft : Number(zoneGeometry?.xLeft || 0);
+  const baseRight = Number.isFinite(zoneGeometry?.baseRight) ? zoneGeometry.baseRight : Number(zoneGeometry?.xRight || baseLeft);
+  const topLeft = Number.isFinite(zoneGeometry?.topLeft) ? zoneGeometry.topLeft : baseLeft;
+  const topRight = Number.isFinite(zoneGeometry?.topRight) ? zoneGeometry.topRight : baseRight;
+  const yBottom = Number(zoneGeometry?.yBottom || 0);
+  const yTop = Number.isFinite(zoneGeometry?.yTop) ? zoneGeometry.yTop : yBottom;
   const spanY = yTop - yBottom;
   const t = spanY > 0.001 ? clamp((worldY - yBottom) / spanY, 0, 1) : 0;
   const xLeft = roundTo(baseLeft + (topLeft - baseLeft) * t, 2);
@@ -139,17 +139,17 @@ function resolveTaperedTopSpan({
 }
 
 export function getBulkheadRect(building) {
-  const bh = building.bulkhead;
+  const bulkhead = building.bulkhead;
   const topZone =
-    Array.isArray(building.zoneMetrics) && building.zoneMetrics.length > 0
-      ? building.zoneMetrics[building.zoneMetrics.length - 1]
+    Array.isArray(building.zoneGeometries) && building.zoneGeometries.length > 0
+      ? building.zoneGeometries[building.zoneGeometries.length - 1]
       : null;
 
-  if (bh.integrateEquilateral && topZone) {
-    const nAbsorb = clamp(Math.floor(bh.integratedFloors || 0), 0, Math.max(0, topZone.floors - 1));
-    const crownBaseY = roundTo(topZone.yBottom + (topZone.floors - nAbsorb) * topZone.floorHeight, 2);
+  if (bulkhead.integrateEquilateral && topZone) {
+    const absorbedFloors = clamp(Math.floor(bulkhead.integratedFloors || 0), 0, Math.max(0, topZone.floors - 1));
+    const crownBaseY = roundTo(topZone.yBottom + (topZone.floors - absorbedFloors) * topZone.floorHeight, 2);
     const crownBaseSpan = getZoneSpanAtY(topZone, crownBaseY);
-    const yTop = roundTo(building.height + bh.height, 2);
+    const yTop = roundTo(building.height + bulkhead.height, 2);
     const apexX = roundTo((crownBaseSpan.xLeft + crownBaseSpan.xRight) / 2, 2);
     return {
       x: crownBaseSpan.xLeft,
@@ -165,42 +165,36 @@ export function getBulkheadRect(building) {
       height: roundTo(yTop - crownBaseY, 2),
       isTriangle: true,
       isIntegrated: true,
-      integratedFloors: nAbsorb,
+      integratedFloors: absorbedFloors,
     };
   }
 
-  const roofLeft = topZone && Number.isFinite(topZone.topLeft)
-    ? topZone.topLeft
-    : topZone && Number.isFinite(topZone.xLeft)
-      ? topZone.xLeft
-      : building.x;
-  const roofWidth = topZone && Number.isFinite(topZone.topWidth) && topZone.topWidth > 0
-    ? topZone.topWidth
-    : topZone && Number.isFinite(topZone.width) && topZone.width > 0
-      ? topZone.width
-      : building.width;
+  const baseLeft = Number.isFinite(topZone?.xLeft) ? topZone.xLeft : building.x;
+  const roofLeft = Number.isFinite(topZone?.topLeft) ? topZone.topLeft : baseLeft;
+  const baseWidth = Number.isFinite(topZone?.width) && topZone.width > 0 ? topZone.width : building.width;
+  const roofWidth = Number.isFinite(topZone?.topWidth) && topZone.topWidth > 0 ? topZone.topWidth : baseWidth;
 
-  const effWidth = roundTo(clamp(bh.width, Math.min(LIMITS.MIN_BULKHEAD_WIDTH, roofWidth), Math.max(1, roofWidth)), 1);
+  const effWidth = roundTo(clamp(bulkhead.width, Math.min(LIMITS.MIN_BULKHEAD_WIDTH, roofWidth), Math.max(1, roofWidth)), 1);
   const availableSlack = Math.max(0, roofWidth - effWidth);
-  const left = roundTo(roofLeft + availableSlack * bh.offsetRatio, 2);
+  const left = roundTo(roofLeft + availableSlack * bulkhead.offsetRatio, 2);
   const right = roundTo(left + effWidth, 2);
   const roofRight = roundTo(roofLeft + roofWidth, 2);
 
   let topLeft = left;
   let topRight = right;
   let topWidth = effWidth;
-  if (bh.apexTriangle) {
+  if (bulkhead.apexTriangle) {
     const mid = roundTo((left + right) / 2, 2);
     topLeft = mid;
     topRight = mid;
     topWidth = 0;
-  } else if (Math.abs(bh.taperLeftDeg || 0) > 0.01 || Math.abs(bh.taperRightDeg || 0) > 0.01) {
+  } else if (Math.abs(bulkhead.taperLeftDeg || 0) > 0.01 || Math.abs(bulkhead.taperRightDeg || 0) > 0.01) {
     const tapered = resolveTaperedTopSpan({
       baseLeft: left,
       baseRight: right,
-      height: bh.height,
-      taperLeftDeg: bh.taperLeftDeg || 0,
-      taperRightDeg: bh.taperRightDeg || 0,
+      height: bulkhead.height,
+      taperLeftDeg: bulkhead.taperLeftDeg || 0,
+      taperRightDeg: bulkhead.taperRightDeg || 0,
       boundLeft: roofLeft,
       boundRight: roofRight,
       minTopWidth: 0,
@@ -220,38 +214,68 @@ export function getBulkheadRect(building) {
     topRight,
     topWidth,
     yBottom: building.height,
-    yTop: roundTo(building.height + bh.height, 2),
-    height: bh.height,
+    yTop: roundTo(building.height + bulkhead.height, 2),
+    height: bulkhead.height,
     isTriangle: topWidth <= 0.05,
     isIntegrated: false,
     integratedFloors: 0,
   };
 }
 
-export function getTaperGroupResolvedAngle(building, groupId) {
-  const grp = (building?.taperGroups || []).find((g) => g.id === groupId);
-  const members = (building?.zoneMetrics || []).filter((zm) => zm.taperGroupId === groupId);
+export function getTaperGroupResolvedAngle(building, groupKey) {
+  const taperGroup = (building?.taperGroups || []).find((g) => g.key === groupKey);
+  const members = (building?.zoneGeometries || []).filter((zoneGeometry) => zoneGeometry.taperGroupKey === groupKey);
   const totalHeight = roundTo(
-    members.reduce((sum, zm) => sum + (zm.height || 0), 0),
+    members.reduce((sum, zoneGeometry) => sum + (zoneGeometry.height || 0), 0),
     2
   );
-  if (!grp) {
+  if (!taperGroup) {
     return { leftDeg: 0, rightDeg: 0, memberCount: 0, totalHeight: 0 };
   }
   if (members.length === 0) {
     return {
-      leftDeg: grp.taperLeftDeg,
-      rightDeg: grp.symmetric ? grp.taperLeftDeg : grp.taperRightDeg,
+      leftDeg: taperGroup.taperLeftDeg,
+      rightDeg: taperGroup.symmetric ? taperGroup.taperLeftDeg : taperGroup.taperRightDeg,
       memberCount: 0,
       totalHeight: 0,
     };
   }
   return {
-    leftDeg: members[0].taperLeftDeg ?? grp.taperLeftDeg,
-    rightDeg: members[0].taperRightDeg ?? (grp.symmetric ? grp.taperLeftDeg : grp.taperRightDeg),
+    leftDeg: members[0].taperLeftDeg ?? taperGroup.taperLeftDeg,
+    rightDeg: members[0].taperRightDeg ?? (taperGroup.symmetric ? taperGroup.taperLeftDeg : taperGroup.taperRightDeg),
     memberCount: members.length,
     totalHeight,
   };
+}
+
+function collectFloorLighting(previousFloors) {
+  const previousLighting = new Map();
+  if (Array.isArray(previousFloors)) {
+    for (const floor of previousFloors) {
+      if (floor && typeof floor.index === 'number') {
+        previousLighting.set(floor.index, Boolean(floor.lit));
+      }
+    }
+  }
+  return previousLighting;
+}
+
+function indexTaperGroups(zones, taperGroups) {
+  const groupMap = new Map(
+    (Array.isArray(taperGroups) ? taperGroups : []).map((g) => [g.key, g])
+  );
+  const groupFirstIndex = new Map();
+  const groupTotalHeight = new Map();
+  for (let zoneIndex = 0; zoneIndex < zones.length; zoneIndex++) {
+    const z = zones[zoneIndex];
+    if (!z.taperGroupKey || !groupMap.has(z.taperGroupKey)) continue;
+    if (!groupFirstIndex.has(z.taperGroupKey)) {
+      groupFirstIndex.set(z.taperGroupKey, zoneIndex);
+    }
+    const zoneHeight = roundTo(z.floors * z.floorHeight, 2);
+    groupTotalHeight.set(z.taperGroupKey, (groupTotalHeight.get(z.taperGroupKey) || 0) + zoneHeight);
+  }
+  return { groupMap, groupFirstIndex, groupTotalHeight };
 }
 
 export function computeBuildingFloors(
@@ -261,104 +285,27 @@ export function computeBuildingFloors(
   bulkhead = null,
   taperGroups = []
 ) {
-  const prevLitMap = new Map();
-  if (Array.isArray(previousFloors)) {
-    for (const fl of previousFloors) {
-      if (fl && typeof fl.index === 'number') {
-        prevLitMap.set(fl.index, Boolean(fl.lit));
-      }
-    }
-  }
+  const previousLighting = collectFloorLighting(previousFloors);
 
   const baseX = Number.isFinite(envelope?.x) ? envelope.x : 0;
   const baseWidth = Number.isFinite(envelope?.width) ? envelope.width : 0;
   const siteRight = baseX + baseWidth;
 
-  const groupMap = new Map(
-    (Array.isArray(taperGroups) ? taperGroups : []).map((g) => [g.id, g])
-  );
-  const groupFirstIndex = new Map();
-  const groupTotalHeight = new Map();
-  for (let zi = 0; zi < zones.length; zi++) {
-    const z = zones[zi];
-    if (!z.taperGroupId || !groupMap.has(z.taperGroupId)) continue;
-    if (!groupFirstIndex.has(z.taperGroupId)) {
-      groupFirstIndex.set(z.taperGroupId, zi);
-    }
-    const zh = roundTo(z.floors * z.floorHeight, 2);
-    groupTotalHeight.set(z.taperGroupId, (groupTotalHeight.get(z.taperGroupId) || 0) + zh);
-  }
+  const { groupMap, groupFirstIndex, groupTotalHeight } = indexTaperGroups(zones, taperGroups);
   const groupStartWidth = new Map();
 
   const floors = [];
-  const zoneMetrics = [];
+  const zoneGeometries = [];
   let cursorY = 0;
   let globalIndex = 0;
 
-  for (let zi = 0; zi < zones.length; zi++) {
-    const zone = zones[zi];
+  for (let zoneIndex = 0; zoneIndex < zones.length; zoneIndex++) {
+    const zone = zones[zoneIndex];
     const yStart = roundTo(cursorY, 2);
-    const grp = zone.taperGroupId ? groupMap.get(zone.taperGroupId) || null : null;
-    const isGroupContinuation = Boolean(
-      grp && grp.followBelow && groupFirstIndex.get(grp.id) !== undefined && zi > groupFirstIndex.get(grp.id)
-    );
-    const effectiveFollowBelow = zi > 0 && (Boolean(zone.followBelow) || isGroupContinuation);
+    const taperGroup = zone.taperGroupKey ? groupMap.get(zone.taperGroupKey) || null : null;
+    const { horizontalEnvelope, width, xLeft, xRight, effectiveFollowBelow } = resolveZoneBearing(zone, zoneIndex, taperGroup);
 
-    const horiz = resolveZoneHorizontalEnvelope(zone, { baseX, baseWidth });
-    let width = horiz.width;
-    let xLeft = horiz.xLeft;
-    let xRight = horiz.xRight;
-
-    if (effectiveFollowBelow && zoneMetrics.length > 0) {
-      // Flush Join: base locks cleanly to top span of zone directly underneath
-      const prev = zoneMetrics[zi - 1];
-      xLeft = roundTo(clamp(prev.topLeft, baseX, siteRight), 2);
-      xRight = roundTo(clamp(prev.topRight, xLeft, siteRight), 2);
-      width = roundTo(Math.max(0, xRight - xLeft), 2);
-    } else if (zi > 0 && zones[zi - 1].kind !== 'lobby' && zoneMetrics.length > 0) {
-      // Anti-floating structural bearing guard (above Lobby undercut exemption)
-      const prev = zoneMetrics[zi - 1];
-      const prevL = prev.topLeft;
-      const prevR = prev.topRight;
-      const prevW = prev.topWidth;
-      const minOverlap = Math.min(LIMITS.MIN_BEARING_OVERLAP, width, prevW);
-      if (xRight < prevL + minOverlap) {
-        xLeft = roundTo(clamp(prevL + minOverlap - width, baseX, siteRight - width), 2);
-        xRight = roundTo(xLeft + width, 2);
-      } else if (xLeft > prevR - minOverlap) {
-        xLeft = roundTo(clamp(prevR - minOverlap, baseX, siteRight - width), 2);
-        xRight = roundTo(xLeft + width, 2);
-      }
-    }
-
-    if (grp && !groupStartWidth.has(grp.id)) {
-      groupStartWidth.set(grp.id, width);
-    }
-
-    const zoneHeight = roundTo(zone.floors * zone.floorHeight, 2);
-    let taperLeftDeg = Number(zone.taperLeftDeg || 0);
-    let taperRightDeg = Number(zone.taperRightDeg || 0);
-    if (grp) {
-      if (grp.mode === 'targetTopWidth') {
-        const startW = groupStartWidth.get(grp.id) ?? width;
-        const totalH = Math.max(0.1, groupTotalHeight.get(grp.id) || zoneHeight);
-        const targetW = clamp(grp.targetTopWidth, LIMITS.MIN_ZONE_TOP_WIDTH, LIMITS.MAX_WIDTH);
-        const deltaW = startW - targetW;
-        const solvedDeg = roundTo(
-          clamp(
-            (Math.atan2(deltaW / 2, totalH) * 180) / Math.PI,
-            LIMITS.MIN_TAPER_DEG,
-            LIMITS.MAX_TAPER_DEG
-          ),
-          2
-        );
-        taperLeftDeg = solvedDeg;
-        taperRightDeg = solvedDeg;
-      } else {
-        taperLeftDeg = Number(grp.taperLeftDeg || 0);
-        taperRightDeg = grp.symmetric ? taperLeftDeg : Number(grp.taperRightDeg || 0);
-      }
-    }
+    const { zoneHeight, taperLeftDeg, taperRightDeg } = resolveZoneTaper(zone, taperGroup, width);
     const taperedTop =
       Math.abs(taperLeftDeg) > 0.01 || Math.abs(taperRightDeg) > 0.01
         ? resolveTaperedTopSpan({
@@ -375,77 +322,15 @@ export function computeBuildingFloors(
 
     const { topLeft, topRight, topWidth } = taperedTop;
     const slack = Math.max(0, baseWidth - width);
-    const effOffsetRatio =
-      slack > 0.001 ? roundTo(clamp((xLeft - baseX) / slack, 0, 1), 2) : horiz.offsetRatio;
+    const effectiveOffsetRatio =
+      slack > 0.001 ? roundTo(clamp((xLeft - baseX) / slack, 0, 1), 2) : horizontalEnvelope.offsetRatio;
 
-    const isTopIntegrated = Boolean(bulkhead?.integrateEquilateral && zi === zones.length - 1);
-    const nAbsorb = isTopIntegrated
-      ? clamp(Math.floor(bulkhead.integratedFloors || 0), 0, Math.max(0, zone.floors - 1))
-      : 0;
-    const splitIdx = zone.floors - nAbsorb;
-    const crownBaseY = roundTo(yStart + splitIdx * zone.floorHeight, 2);
-    const crownTipY = roundTo(yStart + zoneHeight + Number(bulkhead?.height || 0), 2);
-    const crownBaseSpan = isTopIntegrated && nAbsorb > 0
-      ? getZoneSpanAtY(
-          { yBottom: yStart, yTop: yStart + zoneHeight, baseLeft: xLeft, baseRight: xRight, topLeft, topRight },
-          crownBaseY
-        )
-      : null;
-    const crownApexX = crownBaseSpan ? roundTo((crownBaseSpan.xLeft + crownBaseSpan.xRight) / 2, 2) : 0;
-
-    for (let fi = 0; fi < zone.floors; fi++) {
-      const yBottom = roundTo(cursorY, 2);
-      const yTop = roundTo(cursorY + zone.floorHeight, 2);
-      const inIntegratedCrown = Boolean(crownBaseSpan && fi >= splitIdx);
-
-      let flLeft;
-      let flRight;
-      let flTopLeft;
-      let flTopRight;
-      if (inIntegratedCrown) {
-        const crownH = Math.max(0.001, crownTipY - crownBaseY);
-        const uBot = clamp((yBottom - crownBaseY) / crownH, 0, 1);
-        const uTop = clamp((yTop - crownBaseY) / crownH, 0, 1);
-        flLeft = roundTo(crownBaseSpan.xLeft + (crownApexX - crownBaseSpan.xLeft) * uBot, 2);
-        flRight = roundTo(crownBaseSpan.xRight + (crownApexX - crownBaseSpan.xRight) * uBot, 2);
-        flTopLeft = roundTo(crownBaseSpan.xLeft + (crownApexX - crownBaseSpan.xLeft) * uTop, 2);
-        flTopRight = roundTo(crownBaseSpan.xRight + (crownApexX - crownBaseSpan.xRight) * uTop, 2);
-      } else {
-        const tBot = fi / zone.floors;
-        const tTop = (fi + 1) / zone.floors;
-        flLeft = roundTo(xLeft + (topLeft - xLeft) * tBot, 2);
-        flRight = roundTo(xRight + (topRight - xRight) * tBot, 2);
-        flTopLeft = roundTo(xLeft + (topLeft - xLeft) * tTop, 2);
-        flTopRight = roundTo(xRight + (topRight - xRight) * tTop, 2);
-      }
-
-      floors.push({
-        index: globalIndex,
-        zoneId: zone.id,
-        zoneIndex: zi,
-        zoneLabel: zone.label,
-        zoneKind: zone.kind,
-        xLeft: flLeft,
-        xRight: flRight,
-        topLeft: flTopLeft,
-        topRight: flTopRight,
-        width: roundTo(Math.max(0, flRight - flLeft), 2),
-        yBottom,
-        yTop,
-        height: zone.floorHeight,
-        isLobby: zone.kind === 'lobby',
-        isMechanical: zone.kind === 'mechanical',
-        inIntegratedCrown,
-        lit: zone.kind === 'mechanical' ? false : (prevLitMap.get(globalIndex) ?? false),
-      });
-      cursorY = yTop;
-      globalIndex += 1;
-    }
+    appendZoneFloors(zone, zoneIndex, yStart, zoneHeight, xLeft, xRight, topLeft, topRight);
 
     const yEnd = roundTo(cursorY, 2);
-    zoneMetrics.push({
-      id: zone.id,
-      zoneIndex: zi,
+    zoneGeometries.push({
+      key: zone.key,
+      zoneIndex,
       label: zone.label,
       kind: zone.kind,
       floors: zone.floors,
@@ -459,7 +344,7 @@ export function computeBuildingFloors(
       barcodeSpanRatio: zone.barcodeSpanRatio,
       taperLeftDeg,
       taperRightDeg,
-      taperGroupId: grp ? grp.id : null,
+      taperGroupKey: taperGroup ? taperGroup.key : null,
       followBelow: Boolean(zone.followBelow),
       effectiveFollowBelow,
       xLeft,
@@ -473,16 +358,149 @@ export function computeBuildingFloors(
       topWidth,
       minX: roundTo(Math.min(xLeft, topLeft), 2),
       maxX: roundTo(Math.max(xRight, topRight), 2),
-      offsetRatio: effOffsetRatio,
+      offsetRatio: effectiveOffsetRatio,
       segments: width > 0 ? [{ xLeft, xRight, width }] : [],
-      voids: horiz.voids,
+      voids: horizontalEnvelope.voids,
       yBottom: yStart,
       yTop: yEnd,
       height: roundTo(yEnd - yStart, 2),
     });
   }
 
-  return { floors, zoneMetrics, roofHeight: roundTo(cursorY, 2) };
+  return { floors, zoneGeometries, roofHeight: roundTo(cursorY, 2) };
+
+  function resolveZoneBearing(zone, zoneIndex, taperGroup) {
+    const isGroupContinuation = Boolean(
+      taperGroup && taperGroup.followBelow && groupFirstIndex.get(taperGroup.key) !== undefined && zoneIndex > groupFirstIndex.get(taperGroup.key)
+    );
+    const effectiveFollowBelow = zoneIndex > 0 && (Boolean(zone.followBelow) || isGroupContinuation);
+
+    const horizontalEnvelope = resolveZoneHorizontalEnvelope(zone, { baseX, baseWidth });
+    let width = horizontalEnvelope.width;
+    let xLeft = horizontalEnvelope.xLeft;
+    let xRight = horizontalEnvelope.xRight;
+
+    if (effectiveFollowBelow && zoneGeometries.length > 0) {
+      // Flush Join: base locks cleanly to top span of zone directly underneath
+      const prev = zoneGeometries[zoneIndex - 1];
+      xLeft = roundTo(clamp(prev.topLeft, baseX, siteRight), 2);
+      xRight = roundTo(clamp(prev.topRight, xLeft, siteRight), 2);
+      width = roundTo(Math.max(0, xRight - xLeft), 2);
+    } else if (zoneIndex > 0 && zones[zoneIndex - 1].kind !== 'lobby' && zoneGeometries.length > 0) {
+      // Anti-floating structural bearing guard (above Lobby undercut exemption)
+      const prev = zoneGeometries[zoneIndex - 1];
+      const prevL = prev.topLeft;
+      const prevR = prev.topRight;
+      const prevW = prev.topWidth;
+      const minOverlap = Math.min(LIMITS.MIN_BEARING_OVERLAP, width, prevW);
+      if (xRight < prevL + minOverlap) {
+        xLeft = roundTo(clamp(prevL + minOverlap - width, baseX, siteRight - width), 2);
+        xRight = roundTo(xLeft + width, 2);
+      } else if (xLeft > prevR - minOverlap) {
+        xLeft = roundTo(clamp(prevR - minOverlap, baseX, siteRight - width), 2);
+        xRight = roundTo(xLeft + width, 2);
+      }
+    }
+    return { horizontalEnvelope, width, xLeft, xRight, effectiveFollowBelow };
+  }
+
+  function resolveZoneTaper(zone, taperGroup, width) {
+    if (taperGroup && !groupStartWidth.has(taperGroup.key)) {
+      groupStartWidth.set(taperGroup.key, width);
+    }
+
+    const zoneHeight = roundTo(zone.floors * zone.floorHeight, 2);
+    let taperLeftDeg = Number(zone.taperLeftDeg || 0);
+    let taperRightDeg = Number(zone.taperRightDeg || 0);
+    if (taperGroup) {
+      if (taperGroup.mode === 'targetTopWidth') {
+        const startW = groupStartWidth.get(taperGroup.key) ?? width;
+        const totalH = Math.max(0.1, groupTotalHeight.get(taperGroup.key) || zoneHeight);
+        const targetW = clamp(taperGroup.targetTopWidth, LIMITS.MIN_ZONE_TOP_WIDTH, LIMITS.MAX_WIDTH);
+        const deltaW = startW - targetW;
+        const solvedDeg = roundTo(
+          clamp(
+            (Math.atan2(deltaW / 2, totalH) * 180) / Math.PI,
+            LIMITS.MIN_TAPER_DEG,
+            LIMITS.MAX_TAPER_DEG
+          ),
+          2
+        );
+        taperLeftDeg = solvedDeg;
+        taperRightDeg = solvedDeg;
+      } else {
+        taperLeftDeg = Number(taperGroup.taperLeftDeg || 0);
+        taperRightDeg = taperGroup.symmetric ? taperLeftDeg : Number(taperGroup.taperRightDeg || 0);
+      }
+    }
+    return { zoneHeight, taperLeftDeg, taperRightDeg };
+  }
+
+  function appendZoneFloors(zone, zoneIndex, yStart, zoneHeight, xLeft, xRight, topLeft, topRight) {
+    const isTopIntegrated = Boolean(bulkhead?.integrateEquilateral && zoneIndex === zones.length - 1);
+    const absorbedFloors = isTopIntegrated
+      ? clamp(Math.floor(bulkhead.integratedFloors || 0), 0, Math.max(0, zone.floors - 1))
+      : 0;
+    const crownStartIndex = zone.floors - absorbedFloors;
+    const crownBaseY = roundTo(yStart + crownStartIndex * zone.floorHeight, 2);
+    const crownTipY = roundTo(yStart + zoneHeight + Number(bulkhead?.height || 0), 2);
+    const crownBaseSpan = isTopIntegrated && absorbedFloors > 0
+      ? getZoneSpanAtY(
+          { yBottom: yStart, yTop: yStart + zoneHeight, baseLeft: xLeft, baseRight: xRight, topLeft, topRight },
+          crownBaseY
+        )
+      : null;
+    const crownApexX = crownBaseSpan ? roundTo((crownBaseSpan.xLeft + crownBaseSpan.xRight) / 2, 2) : 0;
+
+    for (let floorIndex = 0; floorIndex < zone.floors; floorIndex++) {
+      const yBottom = roundTo(cursorY, 2);
+      const yTop = roundTo(cursorY + zone.floorHeight, 2);
+      const inIntegratedCrown = Boolean(crownBaseSpan && floorIndex >= crownStartIndex);
+
+      let floorLeft;
+      let floorRight;
+      let floorTopLeft;
+      let floorTopRight;
+      if (inIntegratedCrown) {
+        const crownH = Math.max(0.001, crownTipY - crownBaseY);
+        const uBot = clamp((yBottom - crownBaseY) / crownH, 0, 1);
+        const uTop = clamp((yTop - crownBaseY) / crownH, 0, 1);
+        floorLeft = roundTo(crownBaseSpan.xLeft + (crownApexX - crownBaseSpan.xLeft) * uBot, 2);
+        floorRight = roundTo(crownBaseSpan.xRight + (crownApexX - crownBaseSpan.xRight) * uBot, 2);
+        floorTopLeft = roundTo(crownBaseSpan.xLeft + (crownApexX - crownBaseSpan.xLeft) * uTop, 2);
+        floorTopRight = roundTo(crownBaseSpan.xRight + (crownApexX - crownBaseSpan.xRight) * uTop, 2);
+      } else {
+        const tBot = floorIndex / zone.floors;
+        const tTop = (floorIndex + 1) / zone.floors;
+        floorLeft = roundTo(xLeft + (topLeft - xLeft) * tBot, 2);
+        floorRight = roundTo(xRight + (topRight - xRight) * tBot, 2);
+        floorTopLeft = roundTo(xLeft + (topLeft - xLeft) * tTop, 2);
+        floorTopRight = roundTo(xRight + (topRight - xRight) * tTop, 2);
+      }
+
+      floors.push({
+        index: globalIndex,
+        zoneKey: zone.key,
+        zoneIndex,
+        zoneLabel: zone.label,
+        zoneKind: zone.kind,
+        xLeft: floorLeft,
+        xRight: floorRight,
+        topLeft: floorTopLeft,
+        topRight: floorTopRight,
+        width: roundTo(Math.max(0, floorRight - floorLeft), 2),
+        yBottom,
+        yTop,
+        height: zone.floorHeight,
+        isLobby: zone.kind === 'lobby',
+        isMechanical: zone.kind === 'mechanical',
+        inIntegratedCrown,
+        lit: zone.kind === 'mechanical' ? false : (previousLighting.get(globalIndex) ?? false),
+      });
+      cursorY = yTop;
+      globalIndex += 1;
+    }
+  }
 }
 
 /**
@@ -523,11 +541,11 @@ export function computeBuildingMetrics(building) {
   let floorCountExclMech = 0;
   let topFloor = 0;
   for (let i = 0; i < floors.length; i++) {
-    const fl = floors[i];
-    if (!fl.isMechanical) {
+    const floor = floors[i];
+    if (!floor.isMechanical) {
       floorCountExclMech += 1;
-      if (Number.isFinite(fl.yBottom) && fl.yBottom >= topFloor) {
-        topFloor = fl.yBottom;
+      if (Number.isFinite(floor.yBottom) && floor.yBottom >= topFloor) {
+        topFloor = floor.yBottom;
       }
     }
   }
@@ -548,8 +566,8 @@ export function computeBuildingMetrics(building) {
 export function computeStructureMetrics(building) {
   const siteWidth = roundTo(Number(building?.width || 0), 1);
   const bx = Number(building?.x || 0);
-  const zms = Array.isArray(building?.zoneMetrics) ? building.zoneMetrics : [];
-  if (zms.length === 0) {
+  const zoneGeometries = Array.isArray(building?.zoneGeometries) ? building.zoneGeometries : [];
+  if (zoneGeometries.length === 0) {
     return {
       largestStructuralWidth: siteWidth,
       bulkLeft: bx,
@@ -574,25 +592,25 @@ export function computeStructureMetrics(building) {
       Math.abs(building?.bulkhead?.taperRightDeg || 0) > 0.05
   );
   let setbackCount = 0;
-  const refW = zms[0].width;
-  const refL = zms[0].xLeft;
+  const refW = zoneGeometries[0].width;
+  const refL = zoneGeometries[0].xLeft;
 
-  for (let i = 0; i < zms.length; i++) {
-    const zm = zms[i];
-    const zoneMaxW = Math.max(zm.baseWidth ?? zm.width ?? 0, zm.topWidth ?? 0);
-    const zMinX = zm.minX ?? Math.min(zm.xLeft, zm.topLeft ?? zm.xLeft);
-    const zMaxX = zm.maxX ?? Math.max(zm.xRight, zm.topRight ?? zm.xRight);
+  for (let i = 0; i < zoneGeometries.length; i++) {
+    const zoneGeometry = zoneGeometries[i];
+    const zoneMaxW = Math.max(zoneGeometry.baseWidth ?? zoneGeometry.width ?? 0, zoneGeometry.topWidth ?? 0);
+    const zMinX = zoneGeometry.minX ?? Math.min(zoneGeometry.xLeft, zoneGeometry.topLeft ?? zoneGeometry.xLeft);
+    const zMaxX = zoneGeometry.maxX ?? Math.max(zoneGeometry.xRight, zoneGeometry.topRight ?? zoneGeometry.xRight);
     if (zoneMaxW > largestStructuralWidth) largestStructuralWidth = zoneMaxW;
     if (zMinX < bulkLeft) bulkLeft = zMinX;
     if (zMaxX > bulkRight) bulkRight = zMaxX;
-    if (Math.abs((zm.taperLeftDeg || 0)) > 0.05 || Math.abs((zm.taperRightDeg || 0)) > 0.05) {
+    if (Math.abs((zoneGeometry.taperLeftDeg || 0)) > 0.05 || Math.abs((zoneGeometry.taperRightDeg || 0)) > 0.05) {
       hasTaper = true;
     }
-    if (Math.abs(zm.width - refW) > 0.05 || Math.abs(zm.xLeft - refL) > 0.05) {
+    if (Math.abs(zoneGeometry.width - refW) > 0.05 || Math.abs(zoneGeometry.xLeft - refL) > 0.05) {
       hasSetbacks = true;
     }
-    const prevTopW = i > 0 ? (zms[i - 1].topWidth ?? zms[i - 1].width) : 0;
-    if (i > 0 && zms[i - 1].kind !== 'lobby' && zm.width < prevTopW - 0.05) {
+    const prevTopW = i > 0 ? (zoneGeometries[i - 1].topWidth ?? zoneGeometries[i - 1].width) : 0;
+    if (i > 0 && zoneGeometries[i - 1].kind !== 'lobby' && zoneGeometry.width < prevTopW - 0.05) {
       setbackCount += 1;
     }
   }
@@ -632,6 +650,35 @@ function pointHitsZoneSegments(zoneMetric, worldX) {
   return worldX >= zoneMetric.xLeft && worldX <= zoneMetric.xRight;
 }
 
+function pointHitsZones(zones, roof, x, y) {
+  for (const zone of zones) {
+    if (y < zone.yBottom || y > zone.yTop) continue;
+    // The integrated crown replaces the upper corners of the top zone.
+    if (roof.isIntegrated && zone === zones.at(-1) && y >= roof.yBottom) continue;
+    if (Math.abs(zone.taperLeftDeg) > 0.01 || Math.abs(zone.taperRightDeg) > 0.01) {
+      const span = getZoneSpanAtY(zone, y);
+      if (x >= span.xLeft && x <= span.xRight) return true;
+    } else if (pointHitsZoneSegments(zone, x)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function containsPoint(building, x, y) {
+  const roof = getBulkheadRect(building);
+  if (y >= roof.yBottom && y <= roof.yTop) {
+    const span = getZoneSpanAtY(roof, y);
+    if (x >= span.xLeft && x <= span.xRight) return true;
+  }
+  if (!(y >= 0 && y <= building.height)) return false;
+  const zones = building.zoneGeometries;
+  if (!Array.isArray(zones) || (zones[0]?.width ?? 0) <= 0) {
+    return x >= building.x && x <= building.x + building.width;
+  }
+  return pointHitsZones(zones, roof, x, y);
+}
+
 export function hitTestBuildings(buildings, worldX, worldY) {
   // Paint order: back-to-front ascending by layer depth.
   // Hit-test front-to-back (descending).
@@ -642,39 +689,7 @@ export function hitTestBuildings(buildings, worldX, worldY) {
       const b = buildings[i];
       if (b.hidden || b.layer !== targetLayer) continue;
 
-      const bh = getBulkheadRect(b);
-      if (worldY >= bh.yBottom && worldY <= bh.yTop) {
-        const span = getZoneSpanAtY(bh, worldY);
-        if (worldX >= span.xLeft && worldX <= span.xRight) {
-          return b;
-        }
-      }
-
-      if (worldY >= 0 && worldY <= b.height) {
-        if (Array.isArray(b.zoneMetrics) && b.zoneMetrics.length > 0 && b.zoneMetrics[0].width > 0) {
-          for (let zi = 0; zi < b.zoneMetrics.length; zi++) {
-            const zm = b.zoneMetrics[zi];
-            if (worldY < zm.yBottom || worldY > zm.yTop) continue;
-            // Inside an integrated equilateral crown, test the sloped triangle rather than the cut-away top zone corners
-            if (bh.isIntegrated && zi === b.zoneMetrics.length - 1 && worldY >= bh.yBottom) {
-              continue;
-            }
-            if (
-              Math.abs(zm.taperLeftDeg || 0) > 0.01 ||
-              Math.abs(zm.taperRightDeg || 0) > 0.01
-            ) {
-              const span = getZoneSpanAtY(zm, worldY);
-              if (worldX >= span.xLeft && worldX <= span.xRight) {
-                return b;
-              }
-            } else if (pointHitsZoneSegments(zm, worldX)) {
-              return b;
-            }
-          }
-        } else if (worldX >= b.x && worldX <= b.x + b.width) {
-          return b;
-        }
-      }
+      if (containsPoint(b, worldX, worldY)) return b;
     }
   }
   return null;

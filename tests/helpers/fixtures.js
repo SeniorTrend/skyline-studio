@@ -10,13 +10,13 @@ export function makeLcgRng(seedStart = 42) {
 
 export function makeBuilding(overrides = {}) {
   return normalizeBuilding({
-    id: 'b-test',
+    key: 'b-test',
     name: 'Test Tower',
     x: 200,
     width: 60,
     zones: [
-      { id: 'z1', kind: 'lobby', floors: 1, floorHeight: 9.0 },
-      { id: 'z2', kind: 'occupied', floors: 40, floorHeight: 4.0 },
+      { key: 'z1', kind: 'lobby', floors: 1, floorHeight: 9.0 },
+      { key: 'z2', kind: 'occupied', floors: 40, floorHeight: 4.0 },
     ],
     ...overrides,
   });

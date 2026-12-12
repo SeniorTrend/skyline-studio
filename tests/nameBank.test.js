@@ -11,6 +11,13 @@ import { createSeededRng } from '../src/model.js';
 import { makeLcgRng } from './helpers/fixtures.js';
 
 describe('nameBank', () => {
+  test('numbered complexes require a nonempty name after the separator', () => {
+    assert.deepEqual(parseNumberedComplexName('Tower 2,   North Wharf'), {
+      style: 'tower', number: 2, complexName: 'North Wharf',
+    });
+    assert.equal(parseNumberedComplexName('Building 1, ' + ' '.repeat(10000) + 'A\nB'), null);
+  });
+
   test('produces authentic street addresses, numbered complexes, and unique sequential names', () => {
     assert.ok(STREET_BASES.length >= 50, 'name bank should contain a rich set of real streets');
     assert.ok(COMPLEX_ROOTS.length >= 25, 'name bank should contain a rich set of complex roots');

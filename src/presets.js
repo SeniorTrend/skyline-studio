@@ -30,7 +30,7 @@ export function createDefaultSkyline() {
     });
     return normalizeBuilding(
       {
-        id: `bldg-${idx + 1}`,
+        key: `bldg-${idx + 1}`,
         name: spec.name,
         x: spec.x,
         width: spec.width,

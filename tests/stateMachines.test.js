@@ -56,32 +56,32 @@ describe('autosaveController FSM', () => {
 
 describe('interaction resizeHandles math', () => {
   test('computes roof, right-width, left-width, and lobby handle patches accurately', () => {
-    const b = makeBuilding({ id: 'r-1', x: 200, width: 60 });
+    const b = makeBuilding({ key: 'r-1', x: 200, width: 60 });
     const roofZone = findRoofResizeZone(b);
-    assert.equal(roofZone.id, 'z2');
+    assert.equal(roofZone.key, 'z2');
 
     const heightPatch = computeResizeHandlePatch(
-      { handleKind: 'resize-height', buildingId: b.id, targetZoneId: roofZone.id, initial: b },
+      { handleKind: 'resize-height', buildingKey: b.key, targetZoneKey: roofZone.key, initial: b },
       { x: 230, y: 209 } // 9m lobby + 200m occupied = 50 floors @ 4m
     );
     assert.equal(heightPatch.type, 'zone');
     assert.equal(heightPatch.patch.floors, 50);
 
     const rightPatch = computeResizeHandlePatch(
-      { handleKind: 'resize-width-right', buildingId: b.id, targetZoneId: null, initial: b },
+      { handleKind: 'resize-width-right', buildingKey: b.key, targetZoneKey: null, initial: b },
       { x: 280, y: 50 }
     );
     assert.equal(rightPatch.patch.width, 80);
 
     const leftPatch = computeResizeHandlePatch(
-      { handleKind: 'resize-width-left', buildingId: b.id, targetZoneId: null, initial: b },
+      { handleKind: 'resize-width-left', buildingKey: b.key, targetZoneKey: null, initial: b },
       { x: 180, y: 50 }
     );
     assert.equal(leftPatch.patch.width, 80);
     assert.equal(leftPatch.patch.x, 180);
 
     const lobbyPatch = computeResizeHandlePatch(
-      { handleKind: 'resize-lobby', buildingId: b.id, targetZoneId: 'z1', initial: b },
+      { handleKind: 'resize-lobby', buildingKey: b.key, targetZoneKey: 'z1', initial: b },
       { x: 230, y: 11.4 }
     );
     assert.equal(lobbyPatch.patch.floorHeight, 11.5);

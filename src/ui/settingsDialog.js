@@ -18,7 +18,7 @@ export function createSettingsDialogController({
   inputDefaultMechH,
   selectDefaultMechStyle,
   selectZonePositionMode,
-  inputInheritZone,
+  inheritanceInputs,
   inputHighContrast,
   inputFocusMode,
   inputCrispFloors,
@@ -47,7 +47,10 @@ export function createSettingsDialogController({
     if (selectZonePositionMode) {
       selectZonePositionMode.value = prefs.defaults.zonePositionMode || 'align';
     }
-    inputInheritZone.checked = Boolean(prefs.defaults.inheritLastZone);
+    for (const [key, input] of Object.entries(inheritanceInputs)) {
+      input.checked = prefs.defaults[key];
+    }
+    inheritanceInputs.allowInheritedOverhangs.disabled = !prefs.defaults.inheritSetbacks;
     if (inputHighContrast) inputHighContrast.checked = Boolean(prefs.accessibility?.highContrast);
     if (inputFocusMode) inputFocusMode.checked = Boolean(prefs.accessibility?.focusMode);
     inputCrispFloors.checked = Boolean(prefs.experimental.crispFloorLines);
@@ -95,9 +98,9 @@ export function createSettingsDialogController({
     });
   }
 
-  inputInheritZone.addEventListener('change', () => {
-    onChangePrefs({ defaults: { inheritLastZone: inputInheritZone.checked } });
-  });
+  for (const [key, input] of Object.entries(inheritanceInputs)) {
+    input.addEventListener('change', () => onChangePrefs({ defaults: { [key]: input.checked } }));
+  }
 
   if (inputHighContrast) {
     inputHighContrast.addEventListener('change', () => {

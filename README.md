@@ -23,6 +23,15 @@ To keep a drawing of the taller tower, choose **Files → Export → Export Buil
 - **Generate variations.** Choose a height distribution and a seed. Reuse the same seed and settings to reproduce a skyline.
 - **Check dimensions.** Press **M** for the tape measure or load a reference image to trace an elevation.
 
+## Repeat a tower profile
+
+In **General Settings → Zone Defaults**, choose whether new zones inherit floor settings, setbacks, and tapering independently. Changes apply to newly added zones. Occupied and mechanical zones remember their own settings, starting with the last one edited or added on this building.
+
+- **Alternating tiers.** Give an occupied zone a −3° taper on both sides, then add a vertical mechanical zone with **Follow Below** enabled. With setback and taper inheritance on, adding another occupied zone repeats the flare. The next mechanical zone stays vertical and starts at the flared top edges.
+- **Reverse steps.** On a 100 m site, try a 60 m lobby at 100% alignment, a 60 m occupied zone at 75%, then an 80 m mechanical zone at 0%. Leave **Follow Below** off for these offsets. Enable **Allow inherited overhangs** to repeat those positions as you alternate the two zone kinds. Site and bearing limits still apply.
+
+**Follow Below** joins a zone to the top edges directly underneath it. **Inherit taper angles** copies the angles and Follow Below setting from the same zone kind. Taper Sets and absolute widths stay within their building.
+
 ## Save and export
 
 Classic and Ribbon share savefiles when opened in the same browser profile on the same site. Autosave is on by default. The hosted app and a local development server have separate storage.

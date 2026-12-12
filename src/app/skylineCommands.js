@@ -13,7 +13,7 @@ import { generateRandomSkyline } from '../skylineGenerator.js';
 import { generateBuildingName } from '../nameBank.js';
 
 export function createSkylineCommands({ store, uiPrefs }) {
-  const lastZoneByBuilding = Object.create(null);
+  const lastZoneKeyByBuilding = Object.create(null);
   const lastCreatedZoneByBuilding = Object.create(null);
   let clipboard = null; // { mode: 'copy' | 'cut', snapshot, pasteCount }
 
@@ -51,7 +51,7 @@ export function createSkylineCommands({ store, uiPrefs }) {
       pasteCount: 0,
     };
     store.remove(key);
-    delete lastZoneByBuilding[key];
+    delete lastZoneKeyByBuilding[key];
     delete lastCreatedZoneByBuilding[key];
     return { ok: true, removed: src };
   }
@@ -115,17 +115,21 @@ export function createSkylineCommands({ store, uiPrefs }) {
 
   function rememberZoneTemplate(buildingKey, zone) {
     if (!zone || (zone.kind !== 'occupied' && zone.kind !== 'mechanical')) return null;
-    const tpl = extractZoneTemplate(zone);
-    if (!tpl) return null;
-    if (!lastZoneByBuilding[buildingKey]) lastZoneByBuilding[buildingKey] = {};
-    lastZoneByBuilding[buildingKey][zone.kind] = tpl;
-    uiPrefs?.update({ lastZoneGlobal: { [zone.kind]: tpl } });
-    return tpl;
+    const template = extractZoneTemplate(zone);
+    if (!lastZoneKeyByBuilding[buildingKey]) lastZoneKeyByBuilding[buildingKey] = {};
+    lastZoneKeyByBuilding[buildingKey][zone.kind] = zone.key;
+    // Absolute placement and Taper Set references belong to this building only.
+    const portable = { ...template };
+    delete portable.width;
+    delete portable.offsetRatio;
+    delete portable.taperGroupKey;
+    uiPrefs?.update({ lastZoneGlobal: { [zone.kind]: portable } });
+    return template;
   }
 
   function clearZoneMemory() {
-    for (const k of Object.keys(lastZoneByBuilding)) {
-      delete lastZoneByBuilding[k];
+    for (const k of Object.keys(lastZoneKeyByBuilding)) {
+      delete lastZoneKeyByBuilding[k];
     }
     for (const k of Object.keys(lastCreatedZoneByBuilding)) {
       delete lastCreatedZoneByBuilding[k];
@@ -136,10 +140,13 @@ export function createSkylineCommands({ store, uiPrefs }) {
     const building = store.getByKey(buildingKey);
     if (!building) return null;
     const prefs = uiPrefs?.get?.() || {};
+    // Resolve the current zone so changes to its Taper Set are immediately visible.
+    const rememberedKey = lastZoneKeyByBuilding[buildingKey]?.[kind];
+    const remembered = building.zones.find(zone => zone.key === rememberedKey && zone.kind === kind);
     const spec = resolveInheritedZoneSpec({
       building,
       kind,
-      lastZoneByBuilding,
+      rememberedZone: remembered,
       lastZoneGlobal: prefs.lastZoneGlobal,
       lastCreatedZone: lastCreatedZoneByBuilding[buildingKey] || null,
       defaults: prefs.defaults,
@@ -217,7 +224,7 @@ export function createSkylineCommands({ store, uiPrefs }) {
     const target = store.getByKey(key);
     if (!target) return { ok: false, removed: null };
     store.remove(key);
-    delete lastZoneByBuilding[key];
+    delete lastZoneKeyByBuilding[key];
     delete lastCreatedZoneByBuilding[key];
     return { ok: true, removed: target };
   }

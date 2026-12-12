@@ -6,6 +6,7 @@ This roadmap tracks the major upcoming architectural, structural, lighting, envi
 
 ## v0.8.x — Phase 1: Architectural Massing, Export & Drafting
 - **Per-Zone Setbacks, Tapering & Taper Sets:** Per-zone horizontal width/offset envelopes, asymmetric L/R tapering (`-25°` to `+45°`), reusable Taper Sets (`Angle` and `Fit Top Width` with `Flush Join / Follow Below`), and structural bearing guards.
+- **Zone inheritance:** Separate controls for floor settings, setbacks and tapering. New zones can repeat the previous zone of the same kind across intervening tiers. Optional inherited overhangs preserve site-relative alignment. [Examples and settings](README.md#repeat-a-tower-profile).
 - **Triangular, Equilateral & Stylized Crowns:** Integrated equilateral bulkheads (`30°/30°`), optional roof parapets, crown fins, illuminated crown caps, and structural spires.
 - **Visual Export & Drafting Tools:** `1:1` Building PNG/SVG export, `1:1` Skyline Map PNG export, Tape Measure (`M`), Reference Image Underlay (Trace Mode), and open-air sky gardens / voids.
 

@@ -294,6 +294,7 @@ function applyTimelineResult(res, directionLabel) {
   if (!res) return;
   isApplyingHistory = true;
   try {
+    commands.clearZoneMemory();
     store.replaceAll(res.buildings);
     if (selectedBuildingKey && !store.getByKey(selectedBuildingKey)) selectedBuildingKey = null;
     buildingsVersion += 1;
@@ -596,6 +597,7 @@ function reframeDefault() {
 function loadSaveIntoRuntime(save) {
   hasUnsavedManualEdits = false;
   autosave.resetForLoadedSave('Saved');
+  commands.clearZoneMemory();
   store.replaceAll(save.buildings);
   hydrateTimelineForSave(save).catch(() => announce('Could not restore undo history.'));
   randomConfig = { ...save.config.randomConfig };
@@ -1058,6 +1060,7 @@ const dialogs = createDialogsController({
   btnCloseLicense: document.getElementById('btn-close-license'),
   btnCloseLicenseX: document.getElementById('btn-close-license-x'),
   onConfirmClearAll: () => {
+    commands.clearZoneMemory();
     store.replaceAll([]);
     selectedBuildingKey = null;
     markBuildingsChanged({ customized: false, label: 'Clear All Buildings' });
@@ -1261,7 +1264,12 @@ const settingsUI = createSettingsDialogController({
   inputDefaultMechH: document.getElementById('settings-default-mech-h'),
   selectDefaultMechStyle: document.getElementById('settings-default-mech-style'),
   selectZonePositionMode: document.getElementById('settings-zone-position-mode'),
-  inputInheritZone: document.getElementById('settings-inherit-zone'),
+  inheritanceInputs: {
+    inheritLastZone: document.getElementById('settings-inherit-zone'),
+    inheritSetbacks: document.getElementById('settings-inherit-setbacks'),
+    inheritTapering: document.getElementById('settings-inherit-tapering'),
+    allowInheritedOverhangs: document.getElementById('settings-inherit-overhangs'),
+  },
   inputHighContrast: document.getElementById('settings-high-contrast'),
   inputFocusMode: document.getElementById('settings-focus-mode'),
   inputCrispFloors: document.getElementById('settings-crisp-floors'),
@@ -1594,6 +1602,7 @@ function requestRestoreDefault() {
       'You have added or customized buildings in this savefile. Restoring the default skyline will replace them.',
     confirmLabel: 'Restore Default',
     onConfirm: () => {
+      commands.clearZoneMemory();
       store.replaceAll(createDefaultSkyline());
       selectedBuildingKey = null;
       markBuildingsChanged({ customized: false });

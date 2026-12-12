@@ -221,6 +221,12 @@ export function extractZoneTemplate(zone) {
   return {
     floors: zone.floors,
     floorHeight: zone.floorHeight,
+    width: zone.width ?? null,
+    offsetRatio: zone.offsetRatio ?? 0.5,
+    taperLeftDeg: zone.taperLeftDeg ?? 0,
+    taperRightDeg: zone.taperRightDeg ?? 0,
+    taperGroupKey: zone.taperGroupKey ?? null,
+    followBelow: Boolean(zone.followBelow),
     dividerMode: ZONE_DIVIDER_MODES.includes(zone.dividerMode) ? zone.dividerMode : 'none',
     mechStyle: MECH_STYLES.includes(zone.mechStyle) ? zone.mechStyle : MECH_DEFAULTS.STYLE,
     barWidthRatio: sharedSpan,
@@ -257,14 +263,16 @@ function getSupportBounds(zoneBelow, geometryBelow, siteWidth, bx, minW) {
 
 /**
  * Pure helper (#36): Resolves width & horizontal alignment for a new zone of ANY kind.
- * 1. Inherits width + offsetRatio from the last created zone on this building (fallback: zone directly below).
- * 2. Caps width at the zone below (never creates a default cantilever).
+ * 1. Prefer the same kind on this building, then the last created zone, then the zone below.
+ * 2. Fit within the support unless the user explicitly allows inherited overhangs.
  *    Lobby exemption: if the zone below is the Lobby, caps at structure/site width instead.
  * 3. Re-applies alignment relative to the zone below, shifting before shrinking to stay inside it.
  */
 export function resolveInheritedZoneWidthAndAlign({
   building = null,
   lastCreatedZone = null,
+  inheritSetbacks = true,
+  allowOverhangs = false,
 } = {}) {
   const siteWidth = Number(building?.width || 42);
   const bx = Number(building?.x || 0);
@@ -277,7 +285,8 @@ export function resolveInheritedZoneWidthAndAlign({
 
   const { capWidth, capLeft, capRight } = getSupportBounds(zoneBelow, geometryBelow, siteWidth, bx, minW);
 
-  const source = lastCreatedZone || zoneBelow;
+  // With inheritance off, start on the support span. The lobby allows the full site.
+  const source = inheritSetbacks ? (lastCreatedZone || zoneBelow) : null;
   const rawWidth =
     source && source.width !== undefined && source.width !== null && Number.isFinite(Number(source.width))
       ? Number(source.width)
@@ -286,6 +295,13 @@ export function resolveInheritedZoneWidthAndAlign({
     source && source.offsetRatio !== undefined && source.offsetRatio !== null && Number.isFinite(Number(source.offsetRatio))
       ? clamp(Number(source.offsetRatio), 0, 1)
       : 0.5;
+
+  // Explicit overhangs repeat site-relative placement. The geometry solver
+  // still enforces structural bearing and the site boundaries.
+  if (allowOverhangs && source) {
+    const width = clamp(rawWidth, minW, siteWidth);
+    return { width, offsetRatio: rawOffset, capped: false, capWidth };
+  }
 
   const capped = rawWidth > capWidth + 0.05;
   const width = roundTo(clamp(Math.min(rawWidth, capWidth), minW, capWidth), 1);
@@ -316,25 +332,35 @@ export function resolveInheritedZoneSpec({
   building = null,
   kind = 'occupied',
   lastZoneByBuilding = null,
+  rememberedZone = null,
   lastZoneGlobal = null,
   lastCreatedZone = null,
   defaults = null,
 } = {}) {
-  const inherit = defaults?.inheritLastZone !== false;
-  let template = null;
+  const previous = rememberedZone ?? building?.zones?.findLast(zone => zone.kind === kind);
+  const local = lastZoneByBuilding?.[building?.key]?.[kind] ?? extractZoneTemplate(previous);
+  const source = local ?? lastZoneGlobal?.[kind];
+  const template = defaults?.inheritLastZone === false ? null : source;
+  const taper = defaults?.inheritTapering === false ? null : source;
+  const group = building?.taperGroups?.find(item => item.key === local?.taperGroupKey);
   const widthInfo = building
-    ? resolveInheritedZoneWidthAndAlign({ building, lastCreatedZone })
+    ? resolveInheritedZoneWidthAndAlign({
+        building,
+        lastCreatedZone: local?.width != null ? local : lastCreatedZone,
+        inheritSetbacks: defaults?.inheritSetbacks !== false,
+        allowOverhangs: defaults?.allowInheritedOverhangs === true && local?.width != null,
+      })
     : { width: null, offsetRatio: 0.5, capped: false, capWidth: null };
-
-  if (inherit) {
-    const buildingKey = building?.key;
-    if (buildingKey) template = lastZoneByBuilding?.[buildingKey]?.[kind];
-    if (!template) {
-      const previous = building?.zones?.findLast((zone) => zone.kind === kind);
-      if (previous) template = extractZoneTemplate(previous);
-    }
-    if (!template) template = lastZoneGlobal?.[kind];
-  }
+  const geometry = {
+    width: widthInfo.width,
+    offsetRatio: widthInfo.offsetRatio,
+    _widthCapped: widthInfo.capped,
+    _capWidth: widthInfo.capWidth,
+    taperLeftDeg: taper?.taperLeftDeg ?? 0,
+    taperRightDeg: taper?.taperRightDeg ?? 0,
+    taperGroupKey: taper && group ? group.key : null,
+    followBelow: Boolean(taper?.followBelow),
+  };
 
   if (template) {
     const sharedW =
@@ -345,10 +371,7 @@ export function resolveInheritedZoneSpec({
       kind,
       floors: template.floors,
       floorHeight: template.floorHeight,
-      width: widthInfo.width,
-      offsetRatio: widthInfo.offsetRatio,
-      _widthCapped: widthInfo.capped,
-      _capWidth: widthInfo.capWidth,
+      ...geometry,
       dividerMode: template.dividerMode ?? 'none',
       mechStyle: template.mechStyle ?? defaults?.mechStyle ?? MECH_DEFAULTS.STYLE,
       barWidthRatio: sharedW,
@@ -365,10 +388,7 @@ export function resolveInheritedZoneSpec({
       kind: 'mechanical',
       floors: defaults?.mechFloors ?? 1,
       floorHeight: defaults?.mechFloorHeight ?? 5.5,
-      width: widthInfo.width,
-      offsetRatio: widthInfo.offsetRatio,
-      _widthCapped: widthInfo.capped,
-      _capWidth: widthInfo.capWidth,
+      ...geometry,
       dividerMode: 'none',
       mechStyle: style,
       barWidthRatio: MECH_DEFAULTS.BAR_WIDTH_RATIO,
@@ -384,10 +404,7 @@ export function resolveInheritedZoneSpec({
     kind: 'occupied',
     floors: defaults?.occupiedFloors ?? 10,
     floorHeight: defaults?.occupiedFloorHeight ?? 3.8,
-    width: widthInfo.width,
-    offsetRatio: widthInfo.offsetRatio,
-    _widthCapped: widthInfo.capped,
-    _capWidth: widthInfo.capWidth,
+    ...geometry,
     dividerMode: 'none',
   };
 }

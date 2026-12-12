@@ -1727,9 +1727,21 @@
               <option value="both">Both (Align + Offsets)</option>
             </select>
           </div>
-          <label class="zone-divider-toggle" for="settings-inherit-zone">
+          <label class="zone-divider-toggle" for="settings-inherit-zone" data-tip-title="Inherit floor count, floor height and style" data-tip-desc="Use the last zone of the same kind, preferring this building.">
             <input type="checkbox" id="settings-inherit-zone" checked />
-            <span>Inherit last edited/added zone (building-first, then global)</span>
+            <span>Inherit floor count, floor height and style</span>
+          </label>
+          <label class="zone-divider-toggle" for="settings-inherit-setbacks" data-tip-title="Inherit setbacks and alignment" data-tip-desc="Reuse width and alignment from this building. Turn off to match the supporting span.">
+            <input type="checkbox" id="settings-inherit-setbacks" checked />
+            <span>Inherit setbacks and alignment</span>
+          </label>
+          <label class="zone-divider-toggle" for="settings-inherit-overhangs" data-tip-title="Allow inherited overhangs" data-tip-desc="Repeat the previous width and position of this zone kind within the site, subject to bearing limits. Follow Below takes priority.">
+            <input type="checkbox" id="settings-inherit-overhangs" />
+            <span>Allow inherited overhangs</span>
+          </label>
+          <label class="zone-divider-toggle" for="settings-inherit-tapering" data-tip-title="Inherit taper angles, Taper Set and Follow Below" data-tip-desc="Copy left and right angles from the same zone kind. Taper Sets stay within their building. Follow Below joins the base to the top edges directly underneath.">
+            <input type="checkbox" id="settings-inherit-tapering" checked />
+            <span>Inherit taper angles, Taper Set and Follow Below</span>
           </label>
         </section>
         <section class="settings-group" aria-label="Accessibility options">

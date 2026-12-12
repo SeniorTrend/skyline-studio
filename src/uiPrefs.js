@@ -50,6 +50,9 @@ export function createDefaultUiPrefs() {
       mechFloors: 1,
       mechStyle: 'barcode',
       inheritLastZone: true,
+      inheritSetbacks: true,
+      inheritTapering: true,
+      allowInheritedOverhangs: false,
       zonePositionMode: 'align', // 'align' | 'offset' | 'both'
     },
     accessibility: {
@@ -127,6 +130,9 @@ function sanitizePrefs(raw) {
     mechFloors: Math.min(20, Math.max(1, Math.round(Number(d.mechFloors) || base.defaults.mechFloors))),
     mechStyle: MECH_STYLES.includes(d.mechStyle) ? d.mechStyle : base.defaults.mechStyle,
     inheritLastZone: d.inheritLastZone !== false,
+    inheritSetbacks: d.inheritSetbacks !== false,
+    inheritTapering: d.inheritTapering !== false,
+    allowInheritedOverhangs: d.allowInheritedOverhangs === true,
     zonePositionMode: ZONE_POSITION_MODES.includes(d.zonePositionMode)
       ? d.zonePositionMode
       : base.defaults.zonePositionMode,

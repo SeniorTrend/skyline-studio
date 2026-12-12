@@ -52,12 +52,12 @@ describe('presets & palettes', () => {
 
   test('facade palette includes expanded blue tones and mechBarFill on every tone', () => {
     assert.ok(DAYTIME_TONES.length >= 14);
-    const blueIds = DAYTIME_TONES.filter((t) =>
-      /blue|cerulean|cobalt|curtain|teal/i.test(`${t.id} ${t.label}`)
+    const blueKeys = DAYTIME_TONES.filter((t) =>
+      /blue|cerulean|cobalt|curtain|teal/i.test(`${t.key} ${t.label}`)
     );
-    assert.ok(blueIds.length >= 7, 'should offer at least 7 blue/glass tones');
+    assert.ok(blueKeys.length >= 7, 'should offer at least 7 blue/glass tones');
     for (const tone of DAYTIME_TONES) {
-      assert.ok(tone.mechBarFill, `${tone.id} missing mechBarFill`);
+      assert.ok(tone.mechBarFill, `${tone.key} missing mechBarFill`);
     }
   });
 
@@ -74,17 +74,17 @@ describe('presets & palettes', () => {
     for (const isDusk of [false, true]) {
       const uniqueFills = new Set();
       for (const tone of DAYTIME_TONES) {
-        const hc = resolveHighContrastTone(tone.id, { isDusk });
+        const hc = resolveHighContrastTone(tone.key, { isDusk });
         uniqueFills.add(hc.fill);
         const strokeRatio = computeContrastRatio(hc.fill, hc.stroke);
         const floorRatio = computeContrastRatio(hc.fill, hc.floorLine);
         assert.ok(
           strokeRatio >= 7.0,
-          `${tone.id} (isDusk=${isDusk}) fill/stroke contrast ${strokeRatio.toFixed(2)} < 7.0`
+          `${tone.key} (isDusk=${isDusk}) fill/stroke contrast ${strokeRatio.toFixed(2)} < 7.0`
         );
         assert.ok(
           floorRatio >= 4.5,
-          `${tone.id} (isDusk=${isDusk}) fill/floorLine contrast ${floorRatio.toFixed(2)} < 4.5`
+          `${tone.key} (isDusk=${isDusk}) fill/floorLine contrast ${floorRatio.toFixed(2)} < 4.5`
         );
       }
       assert.ok(
@@ -95,8 +95,8 @@ describe('presets & palettes', () => {
   });
 
   test('includes green, dark blue, and black architectural tones plus auto-clamping custom hex picker', () => {
-    const ids = new Set(DAYTIME_TONES.map((t) => t.id));
-    for (const id of [
+    const keys = new Set(DAYTIME_TONES.map((t) => t.key));
+    for (const key of [
       'jade-glass',
       'sage-glass',
       'emerald-glass',
@@ -109,7 +109,7 @@ describe('presets & palettes', () => {
       'graphite-charcoal',
       'obsidian-black',
     ]) {
-      assert.ok(ids.has(id), `expected tone "${id}" in DAYTIME_TONES`);
+      assert.ok(keys.has(key), `expected tone "${key}" in DAYTIME_TONES`);
     }
 
     const neon = clampArchitecturalColor('#ff00ff');
@@ -124,7 +124,7 @@ describe('presets & palettes', () => {
     assert.equal(pureWhite.clamped, true);
     assert.notEqual(pureWhite.hex, '#ffffff');
 
-    const b = normalizeBuilding({ id: 'c1', name: 'Custom Tower', x: 100, width: 40, tone: '#00ff88' });
+    const b = normalizeBuilding({ key: 'c1', name: 'Custom Tower', x: 100, width: 40, tone: '#00ff88' });
     assert.equal(b.tone, clampArchitecturalColor('#00ff88').hex);
     const derived = getTone(b.tone);
     assert.equal(derived.fill, b.tone);

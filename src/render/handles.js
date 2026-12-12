@@ -17,7 +17,7 @@ export function getBuildingHandles(building, camera) {
   const midX = (left + right) / 2;
   const midY = (top + bottom) / 2;
 
-  const firstZone = building.zoneMetrics?.[0];
+  const firstZone = building.zoneGeometries?.[0];
   const lobbyHandle =
     firstZone && firstZone.kind === 'lobby'
       ? {

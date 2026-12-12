@@ -6,13 +6,8 @@ import { generateBuildingName, pickMainAvenue } from './nameBank.js';
 import { clamp, createSeededRng, roundTo, sampleTruncatedNormal } from './math.js';
 import { createDefaultZonesForTarget, normalizeBuilding } from './buildingSchema.js';
 
-/**
- * Generates a deterministic or random skyline with configurable count (up to 100),
- * height range (50-400 m default, up to 1 km), statistical distribution (normal by default),
- * optional two-layer depth, and seed.
- */
-export function generateRandomSkyline(countOrOptions = RANDOM_DEFAULTS.COUNT, legacyRng = null) {
-  let count = RANDOM_DEFAULTS.COUNT;
+function resolveGenerationOptions(countOrOptions, legacyRng) {
+  let count;
   let minHeight = RANDOM_DEFAULTS.MIN_HEIGHT;
   let maxHeight = RANDOM_DEFAULTS.MAX_HEIGHT;
   let distribution = RANDOM_DEFAULTS.DISTRIBUTION;
@@ -66,6 +61,18 @@ export function generateRandomSkyline(countOrOptions = RANDOM_DEFAULTS.COUNT, le
     );
     if (typeof legacyRng === 'function') rng = legacyRng;
   }
+  return { count, minHeight, maxHeight, distribution, meanHeight, stdDev, includeBackgroundLayer, rng };
+}
+
+/**
+ * Generates a deterministic or random skyline with configurable count (up to 100),
+ * height range (50-400 m default, up to 1 km), statistical distribution (normal by default),
+ * optional two-layer depth, and seed.
+ */
+export function generateRandomSkyline(countOrOptions = RANDOM_DEFAULTS.COUNT, legacyRng = null) {
+  const {
+    count, minHeight, maxHeight, distribution, meanHeight, stdDev, includeBackgroundLayer, rng,
+  } = resolveGenerationOptions(countOrOptions, legacyRng);
 
   const heightSpan = Math.max(0, maxHeight - minHeight);
   const effectiveMean =
@@ -136,7 +143,7 @@ export function generateRandomSkyline(countOrOptions = RANDOM_DEFAULTS.COUNT, le
         1
       );
 
-      const tone = DAYTIME_TONES[Math.floor(rng() * DAYTIME_TONES.length)].id;
+      const tone = DAYTIME_TONES[Math.floor(rng() * DAYTIME_TONES.length)].key;
       let name = null;
       if (layer === 'foreground' && rng() < 0.44 && avenueCursorNum >= 10) {
         name = nextAvenueAddress();
@@ -158,11 +165,11 @@ export function generateRandomSkyline(countOrOptions = RANDOM_DEFAULTS.COUNT, le
       );
       const bhOffset = roundTo(0.32 + rng() * 0.36, 2);
 
-      const id = `bldg-${buildings.length + 1}`;
+      const key = `bldg-${buildings.length + 1}`;
       buildings.push(
         normalizeBuilding(
           {
-            id,
+            key,
             name,
             x: cursorX,
             width,
@@ -171,7 +178,7 @@ export function generateRandomSkyline(countOrOptions = RANDOM_DEFAULTS.COUNT, le
             zones,
             bulkhead: { width: bhWidth, height: bhHeight, offsetRatio: bhOffset },
           },
-          id
+          key
         )
       );
 

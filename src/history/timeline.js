@@ -1,5 +1,5 @@
 // Pure, modular DAG-ready timeline / Undo-Redo engine.
-// Stores immutable HistoryNodes in a Map<id, node> with reversible per-building deltas,
+// Stores immutable HistoryNodes in a Map<key, node> with reversible per-building deltas,
 // transaction coalescing, LCA jumpTo, checkpoint compaction, and JSON serialization.
 
 import { serializeBuildingForSave } from '../storage.js';
@@ -9,23 +9,23 @@ function cloneBuildingList(buildings) {
 }
 
 function diffBuildingLists(prevList, nextList) {
-  const prevById = new Map(prevList.map((b) => [b.id, b]));
-  const nextById = new Map(nextList.map((b) => [b.id, b]));
+  const prevByKey = new Map(prevList.map((b) => [b.key, b]));
+  const nextByKey = new Map(nextList.map((b) => [b.key, b]));
 
   const added = [];
   const removed = [];
   const updated = [];
 
-  for (const [id, nextB] of nextById.entries()) {
-    const prevB = prevById.get(id);
+  for (const [key, nextB] of nextByKey.entries()) {
+    const prevB = prevByKey.get(key);
     if (!prevB) {
       added.push(nextB);
     } else if (JSON.stringify(prevB) !== JSON.stringify(nextB)) {
-      updated.push({ id, before: prevB, after: nextB });
+      updated.push({ key, before: prevB, after: nextB });
     }
   }
-  for (const [id, prevB] of prevById.entries()) {
-    if (!nextById.has(id)) {
+  for (const [key, prevB] of prevByKey.entries()) {
+    if (!nextByKey.has(key)) {
       removed.push(prevB);
     }
   }
@@ -34,8 +34,8 @@ function diffBuildingLists(prevList, nextList) {
     added,
     removed,
     updated,
-    prevOrder: prevList.map((b) => b.id),
-    nextOrder: nextList.map((b) => b.id),
+    prevOrder: prevList.map((b) => b.key),
+    nextOrder: nextList.map((b) => b.key),
   };
 }
 
@@ -49,19 +49,19 @@ function isEmptyDelta(delta) {
 }
 
 function applyDeltaForward(buildings, delta) {
-  const map = new Map(buildings.map((b) => [b.id, b]));
-  for (const r of delta.removed) map.delete(r.id);
-  for (const u of delta.updated) map.set(u.id, u.after);
-  for (const a of delta.added) map.set(a.id, a);
-  return delta.nextOrder.map((id) => map.get(id)).filter(Boolean);
+  const map = new Map(buildings.map((b) => [b.key, b]));
+  for (const r of delta.removed) map.delete(r.key);
+  for (const u of delta.updated) map.set(u.key, u.after);
+  for (const a of delta.added) map.set(a.key, a);
+  return delta.nextOrder.map((key) => map.get(key)).filter(Boolean);
 }
 
 function applyDeltaBackward(buildings, delta) {
-  const map = new Map(buildings.map((b) => [b.id, b]));
-  for (const a of delta.added) map.delete(a.id);
-  for (const u of delta.updated) map.set(u.id, u.before);
-  for (const r of delta.removed) map.set(r.id, r);
-  return delta.prevOrder.map((id) => map.get(id)).filter(Boolean);
+  const map = new Map(buildings.map((b) => [b.key, b]));
+  for (const a of delta.added) map.delete(a.key);
+  for (const u of delta.updated) map.set(u.key, u.before);
+  for (const r of delta.removed) map.set(r.key, r);
+  return delta.prevOrder.map((key) => map.get(key)).filter(Boolean);
 }
 
 export function createTimeline({
@@ -70,12 +70,12 @@ export function createTimeline({
 } = {}) {
   const nodes = new Map();
   let nextSeq = 1;
-  let rootId = null;
-  let headId = null;
+  let rootKey = null;
+  let headKey = null;
   let currentBuildings = cloneBuildingList(initialBuildings);
   let activeTransaction = null;
 
-  function makeId() {
+  function makeKey() {
     return `hist-${nextSeq++}`;
   }
 
@@ -83,20 +83,20 @@ export function createTimeline({
     nodes.clear();
     nextSeq = 1;
     currentBuildings = cloneBuildingList(buildings);
-    const id = makeId();
+    const key = makeKey();
     const rootNode = {
-      id,
-      parentId: null,
-      childIds: [],
+      key,
+      parentKey: null,
+      childKeys: [],
       label,
       timestamp: Date.now(),
       meta: {},
       snapshot: currentBuildings,
       delta: null,
     };
-    nodes.set(id, rootNode);
-    rootId = id;
-    headId = id;
+    nodes.set(key, rootNode);
+    rootKey = key;
+    headKey = key;
     activeTransaction = null;
     return rootNode;
   }
@@ -109,31 +109,31 @@ export function createTimeline({
       activeTransaction.latestBuildings = clonedNext;
       activeTransaction.latestMeta = { ...activeTransaction.latestMeta, ...meta };
       currentBuildings = clonedNext;
-      return nodes.get(headId);
+      return nodes.get(headKey);
     }
 
     const delta = diffBuildingLists(currentBuildings, clonedNext);
     if (isEmptyDelta(delta)) {
-      return nodes.get(headId);
+      return nodes.get(headKey);
     }
 
-    const parent = nodes.get(headId);
-    const id = makeId();
+    const parent = nodes.get(headKey);
+    const key = makeKey();
     const node = {
-      id,
-      parentId: headId,
-      childIds: [],
+      key,
+      parentKey: headKey,
+      childKeys: [],
       label: String(label || 'Edit'),
       timestamp: Date.now(),
       meta: { ...meta },
       snapshot: null,
       delta,
     };
-    nodes.set(id, node);
+    nodes.set(key, node);
     if (parent) {
-      parent.childIds = [...parent.childIds, id];
+      parent.childKeys = [...parent.childKeys, key];
     }
-    headId = id;
+    headKey = key;
     currentBuildings = clonedNext;
 
     if (nodes.size > maxNodes) {
@@ -167,51 +167,51 @@ export function createTimeline({
     activeTransaction = null;
   }
 
-  function pathToRoot(nodeId) {
+  function pathToRoot(nodeKey) {
     const path = [];
-    let cur = nodeId;
+    let cur = nodeKey;
     while (cur && nodes.has(cur)) {
       path.push(cur);
-      cur = nodes.get(cur).parentId;
+      cur = nodes.get(cur).parentKey;
     }
     return path;
   }
 
-  function jumpTo(targetId) {
-    if (!targetId || !nodes.has(targetId)) return null;
+  function jumpTo(targetKey) {
+    if (!targetKey || !nodes.has(targetKey)) return null;
     if (activeTransaction) cancelTransaction();
-    if (targetId === headId) {
-      return { node: nodes.get(headId), buildings: cloneBuildingList(currentBuildings) };
+    if (targetKey === headKey) {
+      return { node: nodes.get(headKey), buildings: cloneBuildingList(currentBuildings) };
     }
 
-    const fromPath = pathToRoot(headId);
-    const toPath = pathToRoot(targetId);
+    const fromPath = pathToRoot(headKey);
+    const toPath = pathToRoot(targetKey);
     const toSet = new Set(toPath);
-    const lcaId = fromPath.find((id) => toSet.has(id));
-    if (!lcaId) return null;
+    const lcaKey = fromPath.find((key) => toSet.has(key));
+    if (!lcaKey) return null;
 
     let state = currentBuildings;
-    // Walk up from headId to lcaId applying inverse deltas
-    let cur = headId;
-    while (cur && cur !== lcaId) {
+    // Walk up from headKey to lcaKey applying inverse deltas
+    let cur = headKey;
+    while (cur && cur !== lcaKey) {
       const node = nodes.get(cur);
       if (node.delta) {
         state = applyDeltaBackward(state, node.delta);
       }
-      cur = node.parentId;
+      cur = node.parentKey;
     }
 
-    // Collect path from lcaId down to targetId
+    // Collect path from lcaKey down to targetKey
     const down = [];
-    cur = targetId;
-    while (cur && cur !== lcaId) {
+    cur = targetKey;
+    while (cur && cur !== lcaKey) {
       down.push(cur);
-      cur = nodes.get(cur).parentId;
+      cur = nodes.get(cur).parentKey;
     }
     down.reverse();
 
-    for (const id of down) {
-      const node = nodes.get(id);
+    for (const key of down) {
+      const node = nodes.get(key);
       if (node.snapshot) {
         state = cloneBuildingList(node.snapshot);
       } else if (node.delta) {
@@ -219,102 +219,102 @@ export function createTimeline({
       }
     }
 
-    headId = targetId;
+    headKey = targetKey;
     currentBuildings = state;
-    return { node: nodes.get(headId), buildings: cloneBuildingList(currentBuildings) };
+    return { node: nodes.get(headKey), buildings: cloneBuildingList(currentBuildings) };
   }
 
   function undo() {
-    const head = nodes.get(headId);
-    if (!head || !head.parentId) return null;
-    return jumpTo(head.parentId);
+    const head = nodes.get(headKey);
+    if (!head || !head.parentKey) return null;
+    return jumpTo(head.parentKey);
   }
 
   function redo() {
-    const head = nodes.get(headId);
-    if (!head || head.childIds.length === 0) return null;
-    const nextId = head.childIds[head.childIds.length - 1];
-    return jumpTo(nextId);
+    const head = nodes.get(headKey);
+    if (!head || head.childKeys.length === 0) return null;
+    const nextKey = head.childKeys[head.childKeys.length - 1];
+    return jumpTo(nextKey);
   }
 
   function canUndo() {
-    const head = nodes.get(headId);
-    return Boolean(head && head.parentId);
+    const head = nodes.get(headKey);
+    return Boolean(head && head.parentKey);
   }
 
   function canRedo() {
-    const head = nodes.get(headId);
-    return Boolean(head && head.childIds.length > 0);
+    const head = nodes.get(headKey);
+    return Boolean(head && head.childKeys.length > 0);
   }
 
   function getEntries() {
     // Active linear chain from root to deepest active redo leaf
-    const ancestors = pathToRoot(headId).reverse();
+    const ancestors = pathToRoot(headKey).reverse();
     const chain = [...ancestors];
-    let cur = nodes.get(headId);
-    while (cur && cur.childIds.length > 0) {
-      const nextId = cur.childIds[cur.childIds.length - 1];
-      chain.push(nextId);
-      cur = nodes.get(nextId);
+    let cur = nodes.get(headKey);
+    while (cur && cur.childKeys.length > 0) {
+      const nextKey = cur.childKeys[cur.childKeys.length - 1];
+      chain.push(nextKey);
+      cur = nodes.get(nextKey);
     }
-    return chain.map((id) => {
-      const n = nodes.get(id);
+    return chain.map((key) => {
+      const n = nodes.get(key);
       return {
-        id: n.id,
-        parentId: n.parentId,
+        key: n.key,
+        parentKey: n.parentKey,
         label: n.label,
         timestamp: n.timestamp,
-        isCurrent: n.id === headId,
-        branchCount: n.childIds.length,
+        isCurrent: n.key === headKey,
+        branchCount: n.childKeys.length,
       };
     });
   }
 
   function compact(keepLast = 50) {
-    const chain = pathToRoot(headId).reverse();
+    const chain = pathToRoot(headKey).reverse();
     if (chain.length <= keepLast + 1) return;
 
     const newRootIndex = chain.length - keepLast - 1;
-    const newRootId = chain[newRootIndex];
+    const newRootKey = chain[newRootIndex];
 
-    // Reconstruct state at newRootId
-    const savedHead = headId;
+    // Reconstruct state at newRootKey
+    const savedHead = headKey;
     const savedBuildings = currentBuildings;
-    const atNewRoot = jumpTo(newRootId);
+    const atNewRoot = jumpTo(newRootKey);
     const rootSnapshot = atNewRoot ? atNewRoot.buildings : cloneBuildingList(savedBuildings);
 
     // Restore head
-    headId = savedHead;
+    headKey = savedHead;
     currentBuildings = savedBuildings;
 
-    // Collect all descendants of newRootId to keep
-    const keepIds = new Set();
-    const stack = [newRootId];
+    // Collect all descendants of newRootKey to keep
+    const keepKeys = new Set();
+    const stack = [newRootKey];
     while (stack.length > 0) {
-      const id = stack.pop();
-      if (!nodes.has(id) || keepIds.has(id)) continue;
-      keepIds.add(id);
-      const n = nodes.get(id);
-      for (const c of n.childIds) stack.push(c);
+      const key = stack.pop();
+      if (!nodes.has(key) || keepKeys.has(key)) continue;
+      keepKeys.add(key);
+      const n = nodes.get(key);
+      for (const c of n.childKeys) stack.push(c);
     }
 
-    for (const id of Array.from(nodes.keys())) {
-      if (!keepIds.has(id)) nodes.delete(id);
+    for (const key of Array.from(nodes.keys())) {
+      if (!keepKeys.has(key)) nodes.delete(key);
     }
 
-    const newRoot = nodes.get(newRootId);
-    newRoot.parentId = null;
+    const newRoot = nodes.get(newRootKey);
+    newRoot.parentKey = null;
     newRoot.delta = null;
     newRoot.snapshot = rootSnapshot;
-    rootId = newRootId;
+    rootKey = newRootKey;
   }
 
   function serialize() {
     return {
       version: 1,
       nextSeq,
-      rootId,
-      headId,
+      rootKey,
+      headKey,
       nodes: Array.from(nodes.values()),
     };
   }
@@ -325,23 +325,23 @@ export function createTimeline({
     }
     nodes.clear();
     for (const n of serialized.nodes) {
-      nodes.set(n.id, {
+      nodes.set(n.key, {
         ...n,
-        childIds: Array.isArray(n.childIds) ? [...n.childIds] : [],
+        childKeys: Array.isArray(n.childKeys) ? [...n.childKeys] : [],
       });
     }
-    rootId = serialized.rootId;
-    headId = rootId;
+    rootKey = serialized.rootKey;
+    headKey = rootKey;
     nextSeq = Number(serialized.nextSeq) || nodes.size + 1;
-    const root = nodes.get(rootId);
+    const root = nodes.get(rootKey);
     if (!root || !Array.isArray(root.snapshot)) {
       initRoot([]);
       return false;
     }
     currentBuildings = cloneBuildingList(root.snapshot);
     activeTransaction = null;
-    if (serialized.headId && nodes.has(serialized.headId)) {
-      jumpTo(serialized.headId);
+    if (serialized.headKey && nodes.has(serialized.headKey)) {
+      jumpTo(serialized.headKey);
     }
     return true;
   }
@@ -357,7 +357,7 @@ export function createTimeline({
     canUndo,
     canRedo,
     getEntries,
-    getHeadId: () => headId,
+    getHeadKey: () => headKey,
     getCurrentBuildings: () => cloneBuildingList(currentBuildings),
     compact,
     reset: initRoot,

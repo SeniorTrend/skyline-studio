@@ -62,11 +62,9 @@ export function normalizeTaperGroup(raw, index = 0) {
       ? roundTo(clamp(Number(rawLeft), LIMITS.MIN_TAPER_DEG, LIMITS.MAX_TAPER_DEG), 1)
       : 1;
   const rawRight = raw?.taperRightDeg;
-  const taperRightDeg = symmetric
-    ? taperLeftDeg
-    : rawRight !== undefined && rawRight !== null && rawRight !== '' && Number.isFinite(Number(rawRight))
-      ? roundTo(clamp(Number(rawRight), LIMITS.MIN_TAPER_DEG, LIMITS.MAX_TAPER_DEG), 1)
-      : 1;
+  const rightValid = rawRight != null && rawRight !== '' && Number.isFinite(Number(rawRight));
+  const right = rightValid ? roundTo(clamp(Number(rawRight), LIMITS.MIN_TAPER_DEG, LIMITS.MAX_TAPER_DEG), 1) : 1;
+  const taperRightDeg = symmetric ? taperLeftDeg : right;
   const rawTargetTop = raw?.targetTopWidth;
   const targetTopWidth =
     rawTargetTop !== undefined &&
@@ -78,7 +76,7 @@ export function normalizeTaperGroup(raw, index = 0) {
   const fallbackName = `Set ${String.fromCharCode(65 + (index % 26))}`;
 
   return {
-    id: String(raw?.id || `tg-${index + 1}`),
+    key: String(raw?.key || `tg-${index + 1}`),
     name: String(raw?.name || fallbackName).trim() || fallbackName,
     mode,
     symmetric,
@@ -94,8 +92,7 @@ export function normalizeZone(raw, index = 0) {
   const isKnownKind = ZONE_KINDS.includes(rawKind);
   const kind = isKnownKind ? rawKind : 'occupied';
   const unknownKind = rawKind && !isKnownKind ? rawKind : null;
-  const defaultFloorHeight =
-    kind === 'lobby' ? 7.5 : kind === 'mechanical' ? 6.0 : 4.0;
+  const defaultFloorHeight = { lobby: 7.5, mechanical: 6, occupied: 4 }[kind];
   const floors = Math.round(
     clamp(
       Number(raw?.floors ?? (kind === 'occupied' ? 12 : 1)),
@@ -113,12 +110,8 @@ export function normalizeZone(raw, index = 0) {
     ),
     1
   );
-  const fallbackLabel =
-    kind === 'lobby'
-      ? 'Lobby'
-      : kind === 'mechanical'
-        ? 'Mechanical'
-        : `Zone ${String.fromCharCode(65 + (index % 26))}`;
+  const fallbackLabel = { lobby: 'Lobby', mechanical: 'Mechanical' }[kind]
+    ?? `Zone ${String.fromCharCode(65 + (index % 26))}`;
 
   const mechStyle = MECH_STYLES.includes(raw?.mechStyle) ? raw.mechStyle : MECH_DEFAULTS.STYLE;
   const dividerMode = ZONE_DIVIDER_MODES.includes(raw?.dividerMode) ? raw.dividerMode : 'none';
@@ -190,14 +183,14 @@ export function normalizeZone(raw, index = 0) {
     rawTR !== undefined && rawTR !== null && rawTR !== '' && Number.isFinite(Number(rawTR))
       ? roundTo(clamp(Number(rawTR), LIMITS.MIN_TAPER_DEG, LIMITS.MAX_TAPER_DEG), 1)
       : 0;
-  const taperGroupId =
-    raw?.taperGroupId !== undefined && raw?.taperGroupId !== null && String(raw.taperGroupId).trim()
-      ? String(raw.taperGroupId).trim()
+  const taperGroupKey =
+    raw?.taperGroupKey !== undefined && raw?.taperGroupKey !== null && String(raw.taperGroupKey).trim()
+      ? String(raw.taperGroupKey).trim()
       : null;
   const followBelow = Boolean(raw?.followBelow);
 
   return {
-    id: String(raw?.id || `zone-${index + 1}`),
+    key: String(raw?.key || `zone-${index + 1}`),
     label: String(raw?.label || fallbackLabel).trim() || fallbackLabel,
     kind,
     floors,
@@ -206,7 +199,7 @@ export function normalizeZone(raw, index = 0) {
     offsetRatio,
     taperLeftDeg,
     taperRightDeg,
-    taperGroupId,
+    taperGroupKey,
     followBelow,
     dividerMode,
     mechStyle,
@@ -238,6 +231,30 @@ export function extractZoneTemplate(zone) {
   };
 }
 
+function getSupportBounds(zoneBelow, geometryBelow, siteWidth, bx, minW) {
+  // Lobby undercut exemption: if zone below is Lobby, cap at structure/site width
+  const isBelowLobby = zoneBelow?.kind === 'lobby';
+  let capWidth = siteWidth;
+  let capLeft = bx;
+  let capRight = bx + siteWidth;
+  if (zoneBelow && !isBelowLobby) {
+    const rawCapW =
+      geometryBelow && Number.isFinite(geometryBelow.topWidth)
+        ? geometryBelow.topWidth
+        : Number(zoneBelow.width ?? siteWidth);
+    capWidth = roundTo(clamp(rawCapW, minW, siteWidth), 1);
+    if (geometryBelow) {
+      capLeft = Number.isFinite(geometryBelow.topLeft) ? geometryBelow.topLeft : geometryBelow.xLeft;
+      capRight = Number.isFinite(geometryBelow.topRight) ? geometryBelow.topRight : geometryBelow.xRight;
+    } else {
+      const bOff = clamp(Number(zoneBelow.offsetRatio ?? 0.5), 0, 1);
+      capLeft = bx + Math.max(0, siteWidth - capWidth) * bOff;
+      capRight = capLeft + capWidth;
+    }
+  }
+  return { capWidth, capLeft, capRight };
+}
+
 /**
  * Pure helper (#36): Resolves width & horizontal alignment for a new zone of ANY kind.
  * 1. Inherits width + offsetRatio from the last created zone on this building (fallback: zone directly below).
@@ -252,32 +269,13 @@ export function resolveInheritedZoneWidthAndAlign({
   const siteWidth = Number(building?.width || 42);
   const bx = Number(building?.x || 0);
   const zones = Array.isArray(building?.zones) ? building.zones : [];
-  const zms = Array.isArray(building?.zoneMetrics) ? building.zoneMetrics : [];
+  const zoneGeometries = Array.isArray(building?.zoneGeometries) ? building.zoneGeometries : [];
   const minW = Math.min(LIMITS.MIN_ZONE_WIDTH, siteWidth);
 
   const zoneBelow = zones.length > 0 ? zones[zones.length - 1] : null;
-  const zmBelow = zms.length > 0 ? zms[zms.length - 1] : null;
+  const geometryBelow = zoneGeometries.length > 0 ? zoneGeometries[zoneGeometries.length - 1] : null;
 
-  // Lobby undercut exemption: if zone below is Lobby, cap at structure/site width
-  const isBelowLobby = zoneBelow?.kind === 'lobby';
-  let capWidth = siteWidth;
-  let capLeft = bx;
-  let capRight = bx + siteWidth;
-  if (zoneBelow && !isBelowLobby) {
-    const rawCapW =
-      zmBelow && Number.isFinite(zmBelow.topWidth)
-        ? zmBelow.topWidth
-        : Number(zoneBelow.width ?? siteWidth);
-    capWidth = roundTo(clamp(rawCapW, minW, siteWidth), 1);
-    if (zmBelow) {
-      capLeft = Number.isFinite(zmBelow.topLeft) ? zmBelow.topLeft : zmBelow.xLeft;
-      capRight = Number.isFinite(zmBelow.topRight) ? zmBelow.topRight : zmBelow.xRight;
-    } else {
-      const bOff = clamp(Number(zoneBelow.offsetRatio ?? 0.5), 0, 1);
-      capLeft = bx + Math.max(0, siteWidth - capWidth) * bOff;
-      capRight = capLeft + capWidth;
-    }
-  }
+  const { capWidth, capLeft, capRight } = getSupportBounds(zoneBelow, geometryBelow, siteWidth, bx, minW);
 
   const source = lastCreatedZone || zoneBelow;
   const rawWidth =
@@ -308,7 +306,7 @@ export function resolveInheritedZoneWidthAndAlign({
 /**
  * Resolves inherited zone properties for a new zone of `kind` ('occupied' | 'mechanical').
  * Priority:
- *  1. Last edited/added zone of this kind on the same building (`lastZoneByBuilding[building.id][kind]`)
+ *  1. Last edited/added zone of this kind on the same building (`lastZoneByBuilding[building.key][kind]`)
  *  2. Most recent existing zone of this kind on the same building
  *  3. Global last edited/added zone of this kind (`lastZoneGlobal[kind]`)
  *  4. General Settings defaults
@@ -323,47 +321,40 @@ export function resolveInheritedZoneSpec({
   defaults = null,
 } = {}) {
   const inherit = defaults?.inheritLastZone !== false;
-  let tpl = null;
+  let template = null;
   const widthInfo = building
     ? resolveInheritedZoneWidthAndAlign({ building, lastCreatedZone })
     : { width: null, offsetRatio: 0.5, capped: false, capWidth: null };
 
   if (inherit) {
-    const bId = building?.id;
-    if (bId && lastZoneByBuilding && lastZoneByBuilding[bId]?.[kind]) {
-      tpl = lastZoneByBuilding[bId][kind];
-    } else if (building?.zones?.length) {
-      for (let i = building.zones.length - 1; i >= 0; i--) {
-        if (building.zones[i].kind === kind) {
-          tpl = extractZoneTemplate(building.zones[i]);
-          break;
-        }
-      }
+    const buildingKey = building?.key;
+    if (buildingKey) template = lastZoneByBuilding?.[buildingKey]?.[kind];
+    if (!template) {
+      const previous = building?.zones?.findLast((zone) => zone.kind === kind);
+      if (previous) template = extractZoneTemplate(previous);
     }
-    if (!tpl && lastZoneGlobal?.[kind]) {
-      tpl = lastZoneGlobal[kind];
-    }
+    if (!template) template = lastZoneGlobal?.[kind];
   }
 
-  if (tpl) {
+  if (template) {
     const sharedW =
-      tpl.barWidthRatio ??
-      tpl.barcodeSpanRatio ??
+      template.barWidthRatio ??
+      template.barcodeSpanRatio ??
       (kind === 'mechanical' ? MECH_DEFAULTS.BAR_WIDTH_RATIO : MECH_DEFAULTS.BARCODE_SPAN_RATIO);
     return {
       kind,
-      floors: tpl.floors,
-      floorHeight: tpl.floorHeight,
+      floors: template.floors,
+      floorHeight: template.floorHeight,
       width: widthInfo.width,
       offsetRatio: widthInfo.offsetRatio,
       _widthCapped: widthInfo.capped,
       _capWidth: widthInfo.capWidth,
-      dividerMode: tpl.dividerMode ?? 'none',
-      mechStyle: tpl.mechStyle ?? defaults?.mechStyle ?? MECH_DEFAULTS.STYLE,
+      dividerMode: template.dividerMode ?? 'none',
+      mechStyle: template.mechStyle ?? defaults?.mechStyle ?? MECH_DEFAULTS.STYLE,
       barWidthRatio: sharedW,
-      barHeightRatio: tpl.barHeightRatio ?? MECH_DEFAULTS.BAR_HEIGHT_RATIO,
-      barcodeFacadeWidth: tpl.barcodeFacadeWidth ?? MECH_DEFAULTS.BARCODE_FACADE_WIDTH,
-      barcodeLouverWidth: tpl.barcodeLouverWidth ?? MECH_DEFAULTS.BARCODE_LOUVER_WIDTH,
+      barHeightRatio: template.barHeightRatio ?? MECH_DEFAULTS.BAR_HEIGHT_RATIO,
+      barcodeFacadeWidth: template.barcodeFacadeWidth ?? MECH_DEFAULTS.BARCODE_FACADE_WIDTH,
+      barcodeLouverWidth: template.barcodeLouverWidth ?? MECH_DEFAULTS.BARCODE_LOUVER_WIDTH,
       barcodeSpanRatio: sharedW,
     };
   }
@@ -489,68 +480,63 @@ export function createDefaultZonesForTarget({
   );
 
   return [
-    { id: 'zone-1', label: 'Lobby', kind: 'lobby', floors: 1, floorHeight: lh },
-    { id: 'zone-2', label: 'Zone A', kind: 'occupied', floors: upperFloors, floorHeight: fh },
+    { key: 'zone-1', label: 'Lobby', kind: 'lobby', floors: 1, floorHeight: lh },
+    { key: 'zone-2', label: 'Zone A', kind: 'occupied', floors: upperFloors, floorHeight: fh },
   ];
 }
 
-export function normalizeBuilding(raw, fallbackId = 'bldg-1') {
-  const width = roundTo(clamp(Number(raw.width ?? 42), LIMITS.MIN_WIDTH, LIMITS.MAX_WIDTH), 1);
-  const x = roundTo(clamp(Number(raw.x ?? 100), LIMITS.MIN_X, LIMITS.MAX_X), 1);
+function fitZoneToHeightBudget(normalizedZone, runningHeight, isFirstZone) {
+  // Enforce 1 km (1000 m) structural roof ceiling across all zones
+  const remainingBudget = Math.max(0, LIMITS.MAX_BUILDING_HEIGHT - runningHeight);
+  let clampedFloors = normalizedZone.floors;
+  let clampedFloorHeight = normalizedZone.floorHeight;
+  if (clampedFloors * clampedFloorHeight > remainingBudget + 1e-6) {
+    if (isFirstZone) {
+      clampedFloors = Math.max(1, Math.floor(LIMITS.MAX_BUILDING_HEIGHT / clampedFloorHeight));
+    } else {
+      const fitFloors = Math.floor(remainingBudget / clampedFloorHeight);
+      if (fitFloors >= 1) {
+        clampedFloors = fitFloors;
+      } else {
+        clampedFloors = 1;
+        clampedFloorHeight = roundTo(
+          Math.max(LIMITS.MIN_ZONE_FLOOR_HEIGHT, remainingBudget),
+          1
+        );
+        if (runningHeight + clampedFloorHeight > LIMITS.MAX_BUILDING_HEIGHT) {
+          return null;
+        }
+      }
+    }
+  }
+  return { clampedFloors, clampedFloorHeight };
+}
 
-  const rawZones =
-    Array.isArray(raw.zones) && raw.zones.length > 0
-      ? raw.zones
-      : createDefaultZonesForTarget({
-          targetHeight: Number(raw.height ?? 140),
-          floorHeight: Number(raw.floorHeight ?? 4.0),
-          lobbyHeight: Number(raw.lobbyHeight ?? 8.0),
-        });
-
-  const seenZoneIds = new Set();
+function normalizeZoneStack(rawZones, width) {
+  const seenZoneKeys = new Set();
   const zones = [];
   let runningHeight = 0;
 
   for (let idx = 0; idx < rawZones.length; idx++) {
-    const nz = normalizeZone(rawZones[idx], idx);
-    let uid = nz.id;
+    const normalizedZone = normalizeZone(rawZones[idx], idx);
+    let zoneKey = normalizedZone.key;
     let suffix = 2;
-    while (seenZoneIds.has(uid)) {
-      uid = `${nz.id}-${suffix++}`;
+    while (seenZoneKeys.has(zoneKey)) {
+      zoneKey = `${normalizedZone.key}-${suffix++}`;
     }
-    seenZoneIds.add(uid);
+    seenZoneKeys.add(zoneKey);
 
-    // Enforce 1 km (1000 m) structural roof ceiling across all zones
-    const remainingBudget = Math.max(0, LIMITS.MAX_BUILDING_HEIGHT - runningHeight);
-    let clampedFloors = nz.floors;
-    let clampedFloorHeight = nz.floorHeight;
-    if (clampedFloors * clampedFloorHeight > remainingBudget + 1e-6) {
-      if (zones.length === 0) {
-        clampedFloors = Math.max(1, Math.floor(LIMITS.MAX_BUILDING_HEIGHT / clampedFloorHeight));
-      } else {
-        const fitFloors = Math.floor(remainingBudget / clampedFloorHeight);
-        if (fitFloors >= 1) {
-          clampedFloors = fitFloors;
-        } else {
-          clampedFloors = 1;
-          clampedFloorHeight = roundTo(
-            Math.max(LIMITS.MIN_ZONE_FLOOR_HEIGHT, remainingBudget),
-            1
-          );
-          if (runningHeight + clampedFloorHeight > LIMITS.MAX_BUILDING_HEIGHT) {
-            continue;
-          }
-        }
-      }
-    }
+    const fit = fitZoneToHeightBudget(normalizedZone, runningHeight, zones.length === 0);
+    if (!fit) continue;
+    const { clampedFloors, clampedFloorHeight } = fit;
 
     const minZoneW = Math.min(LIMITS.MIN_ZONE_WIDTH, width);
     const resolvedZoneWidth =
-      nz.width === null ? width : roundTo(clamp(nz.width, minZoneW, width), 1);
+      normalizedZone.width === null ? width : roundTo(clamp(normalizedZone.width, minZoneW, width), 1);
 
     const finalZone = {
-      ...nz,
-      id: uid,
+      ...normalizedZone,
+      key: zoneKey,
       floors: clampedFloors,
       floorHeight: clampedFloorHeight,
       width: resolvedZoneWidth,
@@ -566,58 +552,69 @@ export function normalizeBuilding(raw, fallbackId = 'bldg-1') {
       width: fallbackZone.width === null ? width : roundTo(clamp(fallbackZone.width, Math.min(LIMITS.MIN_ZONE_WIDTH, width), width), 1),
     });
   }
+  return zones;
+}
+
+export function normalizeBuilding(raw, fallbackKey = 'bldg-1') {
+  const width = roundTo(clamp(Number(raw.width ?? 42), LIMITS.MIN_WIDTH, LIMITS.MAX_WIDTH), 1);
+  const x = roundTo(clamp(Number(raw.x ?? 100), LIMITS.MIN_X, LIMITS.MAX_X), 1);
+
+  const rawZones =
+    Array.isArray(raw.zones) && raw.zones.length > 0
+      ? raw.zones
+      : createDefaultZonesForTarget({
+          targetHeight: Number(raw.height ?? 140),
+          floorHeight: Number(raw.floorHeight ?? 4.0),
+          lobbyHeight: Number(raw.lobbyHeight ?? 8.0),
+        });
+
+  const zones = normalizeZoneStack(rawZones, width);
 
   const rawTaperGroups = Array.isArray(raw.taperGroups) ? raw.taperGroups : [];
-  const seenGroupIds = new Set();
+  const seenGroupKeys = new Set();
   const taperGroups = [];
-  for (let gi = 0; gi < rawTaperGroups.length; gi++) {
-    const ntg = normalizeTaperGroup(rawTaperGroups[gi], gi);
-    let gid = ntg.id;
+  for (let groupIndex = 0; groupIndex < rawTaperGroups.length; groupIndex++) {
+    const normalizedGroup = normalizeTaperGroup(rawTaperGroups[groupIndex], groupIndex);
+    let groupKey = normalizedGroup.key;
     let suffix = 2;
-    while (seenGroupIds.has(gid)) {
-      gid = `${ntg.id}-${suffix++}`;
+    while (seenGroupKeys.has(groupKey)) {
+      groupKey = `${normalizedGroup.key}-${suffix++}`;
     }
-    seenGroupIds.add(gid);
-    taperGroups.push({ ...ntg, id: gid });
+    seenGroupKeys.add(groupKey);
+    taperGroups.push({ ...normalizedGroup, key: groupKey });
   }
-  const validGroupIds = new Set(taperGroups.map((g) => g.id));
+  const validGroupKeys = new Set(taperGroups.map((g) => g.key));
   const cleanedZones = zones.map((z) =>
-    z.taperGroupId && !validGroupIds.has(z.taperGroupId) ? { ...z, taperGroupId: null } : z
+    z.taperGroupKey && !validGroupKeys.has(z.taperGroupKey) ? { ...z, taperGroupKey: null } : z
   );
 
   const pre = computeBuildingFloors(cleanedZones, raw.floors, { x, width }, null, taperGroups);
   const preTopZone = cleanedZones[cleanedZones.length - 1];
-  const preTopZm = pre.zoneMetrics.length > 0 ? pre.zoneMetrics[pre.zoneMetrics.length - 1] : null;
-  const topZoneWidth =
-    preTopZm && preTopZm.topWidth > 0
-      ? preTopZm.topWidth
-      : preTopZm && preTopZm.width > 0
-        ? preTopZm.width
-        : width;
+  const initialTopGeometry = pre.zoneGeometries.length > 0 ? pre.zoneGeometries[pre.zoneGeometries.length - 1] : null;
+  const baseWidth = initialTopGeometry?.width > 0 ? initialTopGeometry.width : width;
+  const topZoneWidth = initialTopGeometry?.topWidth > 0 ? initialTopGeometry.topWidth : baseWidth;
   const bulkhead = normalizeBulkhead(raw.bulkhead, topZoneWidth, pre.roofHeight, preTopZone);
   const computed = bulkhead.integrateEquilateral
     ? computeBuildingFloors(cleanedZones, raw.floors, { x, width }, bulkhead, taperGroups)
     : pre;
-  const { floors, zoneMetrics, roofHeight } = computed;
+  const { floors, zoneGeometries, roofHeight } = computed;
 
-  const toneId = DAYTIME_TONES.some((t) => t.id === raw.tone)
-    ? raw.tone
-    : isCustomHexTone(raw.tone)
-      ? clampArchitecturalColor(raw.tone).hex
-      : DAYTIME_TONES[0].id;
+  let toneKey = DAYTIME_TONES[0].key;
+  if (DAYTIME_TONES.some((t) => t.key === raw.tone)) toneKey = raw.tone;
+  else if (isCustomHexTone(raw.tone)) toneKey = clampArchitecturalColor(raw.tone).hex;
 
-  const firstLobby = zoneMetrics.find((z) => z.kind === 'lobby');
+  const firstLobby = zoneGeometries.find((z) => z.kind === 'lobby');
   const firstOccupied =
     cleanedZones.find((z) => z.kind === 'occupied') || cleanedZones[cleanedZones.length - 1];
   const layer = normalizeLayer(raw.layer);
 
   return {
-    id: String(raw.id || fallbackId),
+    key: String(raw.key || fallbackKey),
     name: String(raw.name || '100 Sansome Street').trim() || '100 Sansome Street',
     x,
     width,
     layer,
-    tone: toneId,
+    tone: toneKey,
     showZoneDividers: Boolean(raw.showZoneDividers ?? false),
     siteWidthLocked: raw.siteWidthLocked !== false,
     userEdited: Boolean(raw.userEdited ?? false),
@@ -626,7 +623,7 @@ export function normalizeBuilding(raw, fallbackId = 'bldg-1') {
     locked: Boolean(raw.locked ?? false),
     taperGroups,
     zones: cleanedZones,
-    zoneMetrics,
+    zoneGeometries,
     bulkhead,
     floors,
     height: roofHeight,

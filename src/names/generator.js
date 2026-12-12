@@ -27,7 +27,7 @@ function pick(list, rng) {
  */
 export function pickMainAvenue(rng = Math.random) {
   const useStandalone = rng() < 0.22;
-  let street = '';
+  let street;
   if (useStandalone) {
     street = pick(STANDALONE_THOROUGHFARES, rng);
   } else if (rng() < 0.16) {
@@ -149,7 +149,7 @@ export function generateBuildingName(options = {}) {
       else kind = 'intersection';
     }
 
-    let candidate = '';
+    let candidate;
     if (kind === 'address') candidate = generateAddressName(rng);
     else if (kind === 'complex') candidate = generateComplexName(existing, rng);
     else if (kind === 'intersection') candidate = generateIntersectionName(rng);

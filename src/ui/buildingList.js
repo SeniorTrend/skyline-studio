@@ -33,13 +33,13 @@ export function createBuildingListController({
     background: initialPrefs?.subtreeOpen?.background !== false,
   };
   let lastBuildings = [];
-  let lastSelectedId = null;
+  let lastSelectedBuildingKey = null;
 
   if (searchInputEl) {
     searchInputEl.addEventListener('input', () => {
       searchQuery = searchInputEl.value.trim().toLowerCase();
       if (btnClearSearch) btnClearSearch.hidden = searchQuery.length === 0;
-      render(lastBuildings, lastSelectedId);
+      render(lastBuildings, lastSelectedBuildingKey);
     });
   }
   if (btnClearSearch && searchInputEl) {
@@ -48,7 +48,7 @@ export function createBuildingListController({
       searchQuery = '';
       btnClearSearch.hidden = true;
       searchInputEl.focus();
-      render(lastBuildings, lastSelectedId);
+      render(lastBuildings, lastSelectedBuildingKey);
     });
   }
 
@@ -67,7 +67,7 @@ export function createBuildingListController({
       layerFilter = btn.dataset.layerFilter || 'all';
       syncToggleButtons();
       onPrefsChange?.({ layerFilter });
-      render(lastBuildings, lastSelectedId);
+      render(lastBuildings, lastSelectedBuildingKey);
     });
   }
 
@@ -76,20 +76,20 @@ export function createBuildingListController({
       allViewMode = btn.dataset.allMode || 'tree';
       syncToggleButtons();
       onPrefsChange?.({ allViewMode });
-      render(lastBuildings, lastSelectedId);
+      render(lastBuildings, lastSelectedBuildingKey);
     });
   }
 
   btnClearAll.addEventListener('click', () => onRequestClearAll());
 
-  function buildBuildingRow(b, selectedId, showLayerTag = false) {
+  function buildBuildingRow(b, selectedBuildingKey, showLayerTag = false) {
     const li = document.createElement('li');
     li.className = `roster-row${b.hidden ? ' is-hidden-building' : ''}${b.locked ? ' is-locked-building' : ''}`;
 
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'roster-item-btn';
-    btn.setAttribute('aria-current', String(b.id === selectedId));
+    btn.setAttribute('aria-current', String(b.key === selectedBuildingKey));
 
     const tone = getTone(b.tone);
     const dot = document.createElement('span');
@@ -112,7 +112,7 @@ export function createBuildingListController({
     );
 
     btn.append(dot, name, meta);
-    btn.addEventListener('click', () => onSelect(b.id));
+    btn.addEventListener('click', () => onSelect(b.key));
     btn.addEventListener('contextmenu', (e) => {
       if (typeof onContextMenu === 'function') {
         e.preventDefault();
@@ -129,7 +129,7 @@ export function createBuildingListController({
     hideBtn.title = b.hidden ? `Show ${b.name}` : `Hide ${b.name}`;
     hideBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      onToggleHidden?.(b.id);
+      onToggleHidden?.(b.key);
     });
 
     const lockBtn = document.createElement('button');
@@ -141,7 +141,7 @@ export function createBuildingListController({
     lockBtn.title = b.locked ? `Unlock ${b.name}` : `Lock ${b.name}`;
     lockBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      onToggleLocked?.(b.id);
+      onToggleLocked?.(b.key);
     });
 
     const delBtn = document.createElement('button');
@@ -152,14 +152,14 @@ export function createBuildingListController({
     delBtn.setAttribute('aria-label', b.locked ? `${b.name} is locked` : `Delete ${b.name}`);
     delBtn.title = b.locked ? `Unlock ${b.name} before deleting` : `Delete ${b.name}`;
     delBtn.addEventListener('click', () => {
-      if (!b.locked) onDelete(b.id);
+      if (!b.locked) onDelete(b.key);
     });
 
     li.append(btn, hideBtn, lockBtn, delBtn);
     return li;
   }
 
-  function renderSubtreeGroup(layerKey, title, items, selectedId) {
+  function renderSubtreeGroup(layerKey, title, items, selectedBuildingKey) {
     const details = document.createElement('details');
     details.className = 'layer-subtree';
     details.open = subtreeOpen[layerKey];
@@ -188,14 +188,14 @@ export function createBuildingListController({
       ul.appendChild(emptyLi);
     } else {
       for (const b of items) {
-        ul.appendChild(buildBuildingRow(b, selectedId, false));
+        ul.appendChild(buildBuildingRow(b, selectedBuildingKey, false));
       }
     }
     details.appendChild(ul);
     return details;
   }
 
-  function renderDividedGroup(title, items, selectedId) {
+  function renderDividedGroup(title, items, selectedBuildingKey) {
     const frag = document.createDocumentFragment();
     const divider = document.createElement('div');
     divider.className = 'layer-divider';
@@ -212,16 +212,16 @@ export function createBuildingListController({
       ul.appendChild(emptyLi);
     } else {
       for (const b of items) {
-        ul.appendChild(buildBuildingRow(b, selectedId, false));
+        ul.appendChild(buildBuildingRow(b, selectedBuildingKey, false));
       }
     }
     frag.appendChild(ul);
     return frag;
   }
 
-  function render(buildings, selectedId) {
+  function render(buildings, selectedBuildingKey) {
     lastBuildings = buildings;
-    lastSelectedId = selectedId;
+    lastSelectedBuildingKey = selectedBuildingKey;
 
     const matching = searchQuery
       ? buildings.filter((b) => b.name.toLowerCase().includes(searchQuery))
@@ -254,11 +254,11 @@ export function createBuildingListController({
       const bg = sortedAll.filter((b) => b.layer === 'background');
 
       if (allViewMode === 'tree') {
-        listContainerEl.appendChild(renderSubtreeGroup('foreground', 'Foreground', fg, selectedId));
-        listContainerEl.appendChild(renderSubtreeGroup('background', 'Background', bg, selectedId));
+        listContainerEl.appendChild(renderSubtreeGroup('foreground', 'Foreground', fg, selectedBuildingKey));
+        listContainerEl.appendChild(renderSubtreeGroup('background', 'Background', bg, selectedBuildingKey));
       } else {
-        listContainerEl.appendChild(renderDividedGroup('Foreground', fg, selectedId));
-        listContainerEl.appendChild(renderDividedGroup('Background', bg, selectedId));
+        listContainerEl.appendChild(renderDividedGroup('Foreground', fg, selectedBuildingKey));
+        listContainerEl.appendChild(renderDividedGroup('Background', bg, selectedBuildingKey));
       }
       return;
     }
@@ -276,7 +276,7 @@ export function createBuildingListController({
     ul.className = 'building-list';
     ul.setAttribute('role', 'list');
     for (const b of filtered) {
-      ul.appendChild(buildBuildingRow(b, selectedId, false));
+      ul.appendChild(buildBuildingRow(b, selectedBuildingKey, false));
     }
     listContainerEl.appendChild(ul);
   }
@@ -287,7 +287,7 @@ export function createBuildingListController({
     subtreeOpen.foreground = nextPrefs.subtreeOpen?.foreground !== false;
     subtreeOpen.background = nextPrefs.subtreeOpen?.background !== false;
     syncToggleButtons();
-    render(lastBuildings, lastSelectedId);
+    render(lastBuildings, lastSelectedBuildingKey);
   }
 
   return {
@@ -297,7 +297,7 @@ export function createBuildingListController({
       allViewMode = mode;
       syncToggleButtons();
       onPrefsChange?.({ allViewMode });
-      render(lastBuildings, lastSelectedId);
+      render(lastBuildings, lastSelectedBuildingKey);
     },
   };
 }

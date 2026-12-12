@@ -1,3 +1,4 @@
+import { writeIdentityFields } from './identityFields.js';
 // Savefile and workspace exporters (JSON, XML, PKZIP) plus filename/XML escaping helpers.
 
 import { APP_VERSION } from '../constants.js';
@@ -30,7 +31,7 @@ export function exportSavefileToJson(savefile) {
       name: savefile.name,
       updatedAt: savefile.updatedAt,
       config: savefile.config,
-      buildings: savefile.buildings,
+      buildings: writeIdentityFields(savefile.buildings),
     },
     null,
     2
@@ -57,7 +58,7 @@ export function exportSavefileToXml(savefile) {
 
   for (const b of savefile.buildings) {
     lines.push(
-      `    <building id="${escapeXml(b.id)}" name="${escapeXml(b.name)}" x="${b.x}" width="${b.width}" layer="${escapeXml(b.layer)}" tone="${escapeXml(b.tone)}" showZoneDividers="${Boolean(b.showZoneDividers)}">`
+      `    <building id="${escapeXml(b.key)}" name="${escapeXml(b.name)}" x="${b.x}" width="${b.width}" layer="${escapeXml(b.layer)}" tone="${escapeXml(b.tone)}" showZoneDividers="${Boolean(b.showZoneDividers)}">`
     );
     lines.push(
       `      <bulkhead width="${b.bulkhead.width}" height="${b.bulkhead.height}" offsetRatio="${b.bulkhead.offsetRatio}" taperLeftDeg="${b.bulkhead.taperLeftDeg || 0}" taperRightDeg="${b.bulkhead.taperRightDeg || 0}" apexTriangle="${Boolean(b.bulkhead.apexTriangle)}" integrateEquilateral="${Boolean(b.bulkhead.integrateEquilateral)}" integratedFloors="${b.bulkhead.integratedFloors || 0}" />`
@@ -66,7 +67,7 @@ export function exportSavefileToXml(savefile) {
       lines.push('      <taperGroups>');
       for (const tg of b.taperGroups) {
         lines.push(
-          `        <taperGroup id="${escapeXml(tg.id)}" name="${escapeXml(tg.name)}" mode="${escapeXml(tg.mode)}" symmetric="${Boolean(tg.symmetric)}" taperLeftDeg="${tg.taperLeftDeg}" taperRightDeg="${tg.taperRightDeg}" targetTopWidth="${tg.targetTopWidth}" followBelow="${Boolean(tg.followBelow)}" />`
+          `        <taperGroup id="${escapeXml(tg.key)}" name="${escapeXml(tg.name)}" mode="${escapeXml(tg.mode)}" symmetric="${Boolean(tg.symmetric)}" taperLeftDeg="${tg.taperLeftDeg}" taperRightDeg="${tg.taperRightDeg}" targetTopWidth="${tg.targetTopWidth}" followBelow="${Boolean(tg.followBelow)}" />`
         );
       }
       lines.push('      </taperGroups>');
@@ -74,7 +75,7 @@ export function exportSavefileToXml(savefile) {
     lines.push('      <zones>');
     for (const z of b.zones) {
       lines.push(
-        `        <zone id="${escapeXml(z.id)}" label="${escapeXml(z.label)}" kind="${escapeXml(z.kind)}" floors="${z.floors}" floorHeight="${z.floorHeight}" width="${z.width ?? ''}" offsetRatio="${z.offsetRatio ?? 0.5}" taperLeftDeg="${z.taperLeftDeg || 0}" taperRightDeg="${z.taperRightDeg || 0}" taperGroupId="${escapeXml(z.taperGroupId || '')}" followBelow="${Boolean(z.followBelow)}" dividerMode="${escapeXml(z.dividerMode || 'none')}" mechStyle="${escapeXml(z.mechStyle)}" barWidthRatio="${z.barWidthRatio}" barHeightRatio="${z.barHeightRatio}" barcodeFacadeWidth="${z.barcodeFacadeWidth}" barcodeLouverWidth="${z.barcodeLouverWidth}" barcodeSpanRatio="${z.barcodeSpanRatio}" />`
+        `        <zone id="${escapeXml(z.key)}" label="${escapeXml(z.label)}" kind="${escapeXml(z.kind)}" floors="${z.floors}" floorHeight="${z.floorHeight}" width="${z.width ?? ''}" offsetRatio="${z.offsetRatio ?? 0.5}" taperLeftDeg="${z.taperLeftDeg || 0}" taperRightDeg="${z.taperRightDeg || 0}" taperGroupId="${escapeXml(z.taperGroupKey || '')}" followBelow="${Boolean(z.followBelow)}" dividerMode="${escapeXml(z.dividerMode || 'none')}" mechStyle="${escapeXml(z.mechStyle)}" barWidthRatio="${z.barWidthRatio}" barHeightRatio="${z.barHeightRatio}" barcodeFacadeWidth="${z.barcodeFacadeWidth}" barcodeLouverWidth="${z.barcodeLouverWidth}" barcodeSpanRatio="${z.barcodeSpanRatio}" />`
       );
     }
     lines.push('      </zones>');
@@ -105,7 +106,7 @@ export function exportWorkspaceToZipBytes(workspace) {
     entries.push({ name: xmlPath, content: exportSavefileToXml(save) });
 
     manifestSaves.push({
-      id: save.id,
+      id: save.key,
       name: save.name,
       updatedAt: save.updatedAt,
       buildingCount: save.buildings.length,
@@ -121,8 +122,8 @@ export function exportWorkspaceToZipBytes(workspace) {
         format: 'skyline-canvas-workspace',
         appVersion: APP_VERSION,
         exportedAt: new Date().toISOString(),
-        activeSaveId: workspace.activeSaveId,
-        defaultSaveId: workspace.defaultSaveId,
+        activeSaveId: workspace.activeSaveKey,
+        defaultSaveId: workspace.defaultSaveKey,
         autosave: workspace.autosave,
         saves: manifestSaves,
       },
@@ -134,9 +135,9 @@ export function exportWorkspaceToZipBytes(workspace) {
   return buildZipArchive(entries);
 }
 
-export function exportSelectedSavesToZipBytes(workspace, saveIds = []) {
-  const wanted = new Set(Array.isArray(saveIds) ? saveIds : []);
-  const selectedSaves = (workspace?.saves || []).filter((s) => wanted.has(s.id));
+export function exportSelectedSavesToZipBytes(workspace, saveKeys = []) {
+  const wanted = new Set(Array.isArray(saveKeys) ? saveKeys : []);
+  const selectedSaves = (workspace?.saves || []).filter((s) => wanted.has(s.key));
   const filteredWorkspace = {
     ...workspace,
     saves: selectedSaves.length > 0 ? selectedSaves : workspace?.saves || [],

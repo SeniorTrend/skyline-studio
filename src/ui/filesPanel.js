@@ -47,7 +47,7 @@ export function createFilesPanelController({
   savesListEl,
   callbacks,
 }) {
-  const selectedIds = new Set();
+  const selectedKeys = new Set();
   let lastWorkspace = null;
 
   function closeExportMenu() {
@@ -63,11 +63,11 @@ export function createFilesPanelController({
   }
 
   function syncBatchUi(workspace) {
-    const validIds = new Set((workspace?.saves || []).map((s) => s.id));
-    for (const id of Array.from(selectedIds)) {
-      if (!validIds.has(id)) selectedIds.delete(id);
+    const validKeys = new Set((workspace?.saves || []).map((s) => s.key));
+    for (const key of Array.from(selectedKeys)) {
+      if (!validKeys.has(key)) selectedKeys.delete(key);
     }
-    const count = selectedIds.size;
+    const count = selectedKeys.size;
     if (batchBarEl) batchBarEl.hidden = count === 0;
     if (batchCountEl) batchCountEl.textContent = `${count} selected`;
     if (btnExportSelectedZip) btnExportSelectedZip.disabled = count === 0;
@@ -142,15 +142,15 @@ export function createFilesPanelController({
 
   function doExportSelectedZip() {
     closeExportMenu();
-    if (selectedIds.size === 0) return;
+    if (selectedKeys.size === 0) return;
     const ws = callbacks.getFreshWorkspace();
-    const ids = Array.from(selectedIds);
-    const zipBytes = exportSelectedSavesToZipBytes(ws, ids);
+    const keys = Array.from(selectedKeys);
+    const zipBytes = exportSelectedSavesToZipBytes(ws, keys);
     triggerDownload(
       new Blob([zipBytes], { type: 'application/zip' }),
-      `skyline-selected-${ids.length}.zip`
+      `skyline-selected-${keys.length}.zip`
     );
-    callbacks.onAnnounce(`Exported ${ids.length} selected savefiles to ZIP.`);
+    callbacks.onAnnounce(`Exported ${keys.length} selected savefiles to ZIP.`);
   }
 
   btnExportSelectedZip?.addEventListener('click', doExportSelectedZip);
@@ -158,19 +158,19 @@ export function createFilesPanelController({
 
   btnSelectAllSaves?.addEventListener('click', () => {
     if (!lastWorkspace) return;
-    if (selectedIds.size === lastWorkspace.saves.length) {
-      selectedIds.clear();
+    if (selectedKeys.size === lastWorkspace.saves.length) {
+      selectedKeys.clear();
     } else {
-      for (const s of lastWorkspace.saves) selectedIds.add(s.id);
+      for (const s of lastWorkspace.saves) selectedKeys.add(s.key);
     }
     render(lastWorkspace);
   });
 
   btnBatchDeleteSaves?.addEventListener('click', () => {
-    if (selectedIds.size === 0) return;
-    const ids = Array.from(selectedIds);
-    selectedIds.clear();
-    callbacks.onDeleteSaves?.(ids);
+    if (selectedKeys.size === 0) return;
+    const keys = Array.from(selectedKeys);
+    selectedKeys.clear();
+    callbacks.onDeleteSaves?.(keys);
   });
 
   btnImportJson?.addEventListener('click', () => {
@@ -202,7 +202,7 @@ export function createFilesPanelController({
   function render(workspace, statusText = '') {
     lastWorkspace = workspace;
     const active =
-      workspace.saves.find((s) => s.id === workspace.activeSaveId) || workspace.saves[0];
+      workspace.saves.find((s) => s.key === workspace.activeSaveKey) || workspace.saves[0];
     if (active && document.activeElement !== inputSaveName) {
       inputSaveName.value = active.name;
     }
@@ -214,19 +214,19 @@ export function createFilesPanelController({
     savesListEl.innerHTML = '';
     const total = workspace.saves.length;
     workspace.saves.forEach((save, idx) => {
-      const isActive = save.id === workspace.activeSaveId;
+      const isActive = save.key === workspace.activeSaveKey;
       const li = document.createElement('li');
       li.className = 'save-row';
-      li.dataset.saveId = save.id;
+      li.dataset.saveId = save.key;
 
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.className = 'save-select-cb';
-      cb.checked = selectedIds.has(save.id);
+      cb.checked = selectedKeys.has(save.key);
       cb.setAttribute('aria-label', `Select savefile ${save.name}`);
       cb.addEventListener('change', () => {
-        if (cb.checked) selectedIds.add(save.id);
-        else selectedIds.delete(save.id);
+        if (cb.checked) selectedKeys.add(save.key);
+        else selectedKeys.delete(save.key);
         syncBatchUi(workspace);
       });
 
@@ -257,7 +257,7 @@ export function createFilesPanelController({
       selectBtn.append(metaSpan);
 
       selectBtn.addEventListener('click', () => {
-        if (!isActive) callbacks.onSwitchSave(save.id);
+        if (!isActive) callbacks.onSwitchSave(save.key);
       });
 
       const sortWrap = document.createElement('div');
@@ -269,7 +269,7 @@ export function createFilesPanelController({
       upBtn.innerHTML = renderIconSvg('arrow-up', { size: 12 });
       upBtn.disabled = idx === 0;
       upBtn.setAttribute('aria-label', `Move ${save.name} up`);
-      upBtn.addEventListener('click', () => callbacks.onReorderSave?.(save.id, idx - 1));
+      upBtn.addEventListener('click', () => callbacks.onReorderSave?.(save.key, idx - 1));
 
       const downBtn = document.createElement('button');
       downBtn.type = 'button';
@@ -277,7 +277,7 @@ export function createFilesPanelController({
       downBtn.innerHTML = renderIconSvg('arrow-down', { size: 12 });
       downBtn.disabled = idx === total - 1;
       downBtn.setAttribute('aria-label', `Move ${save.name} down`);
-      downBtn.addEventListener('click', () => callbacks.onReorderSave?.(save.id, idx + 1));
+      downBtn.addEventListener('click', () => callbacks.onReorderSave?.(save.key, idx + 1));
 
       sortWrap.append(upBtn, downBtn);
 
@@ -288,7 +288,7 @@ export function createFilesPanelController({
       delBtn.disabled = total <= 1;
       delBtn.setAttribute('aria-label', `Delete savefile ${save.name}`);
       delBtn.title = total <= 1 ? 'At least one savefile required' : `Delete ${save.name}`;
-      delBtn.addEventListener('click', () => callbacks.onDeleteSave(save.id));
+      delBtn.addEventListener('click', () => callbacks.onDeleteSave(save.key));
 
       li.append(cb, selectBtn, sortWrap, delBtn);
       savesListEl.appendChild(li);
@@ -300,6 +300,6 @@ export function createFilesPanelController({
     setStatus(text) {
       if (saveStatusEl) saveStatusEl.textContent = text;
     },
-    getSelectedIds: () => Array.from(selectedIds),
+    getSelectedKeys: () => Array.from(selectedKeys),
   };
 }

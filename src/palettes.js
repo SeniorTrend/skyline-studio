@@ -4,7 +4,7 @@
 export const DAYTIME_TONES = Object.freeze([
   // Architectural Daylight Blues
   {
-    id: 'ice-blue',
+    key: 'ice-blue',
     label: 'Ice Glass',
     fill: '#dceaf4',
     sideShade: '#cadfeb',
@@ -17,7 +17,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#476582',
   },
   {
-    id: 'curtain-blue',
+    key: 'curtain-blue',
     label: 'Daylight Glass',
     fill: '#cedde9',
     sideShade: '#bcd0e0',
@@ -30,7 +30,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#3f5973',
   },
   {
-    id: 'sky-curtain',
+    key: 'sky-curtain',
     label: 'Sky Curtain Blue',
     fill: '#bad4ea',
     sideShade: '#a4c5e2',
@@ -43,7 +43,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#355678',
   },
   {
-    id: 'cerulean',
+    key: 'cerulean',
     label: 'Cerulean Glass',
     fill: '#a4c5e2',
     sideShade: '#8eb4d6',
@@ -56,7 +56,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#2c4d6e',
   },
   {
-    id: 'steel-blue',
+    key: 'steel-blue',
     label: 'Steel Blue',
     fill: '#9eb6cc',
     sideShade: '#8aa4be',
@@ -69,7 +69,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#31485f',
   },
   {
-    id: 'harbor-teal',
+    key: 'harbor-teal',
     label: 'Harbor Blue-Teal',
     fill: '#b5d1d8',
     sideShade: '#9fc1ca',
@@ -82,7 +82,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#335862',
   },
   {
-    id: 'deep-cobalt',
+    key: 'deep-cobalt',
     label: 'Deep Cobalt Glass',
     fill: '#8baac9',
     sideShade: '#7698ba',
@@ -95,7 +95,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#24405e',
   },
   {
-    id: 'midnight-blue',
+    key: 'midnight-blue',
     label: 'Midnight Navy Glass',
     fill: '#536f8f',
     sideShade: '#435d7a',
@@ -108,7 +108,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#1c2f45',
   },
   {
-    id: 'prussian-blue',
+    key: 'prussian-blue',
     label: 'Dark Prussian Glass',
     fill: '#3b516b',
     sideShade: '#2e4157',
@@ -123,7 +123,7 @@ export const DAYTIME_TONES = Object.freeze([
 
   // Architectural Blue-Green Curtain Glass
   {
-    id: 'aqua-curtain',
+    key: 'aqua-curtain',
     label: 'Aqua Curtain Glass',
     fill: '#b0d6dc',
     sideShade: '#98c3ca',
@@ -136,7 +136,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#2c535e',
   },
   {
-    id: 'glacier-cyan',
+    key: 'glacier-cyan',
     label: 'Glacier Cyan Glass',
     fill: '#9ac8d1',
     sideShade: '#83b6c0',
@@ -149,7 +149,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#244b54',
   },
   {
-    id: 'deep-lagoon',
+    key: 'deep-lagoon',
     label: 'Deep Lagoon Teal',
     fill: '#5c949e',
     sideShade: '#4a808a',
@@ -162,7 +162,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#1b3e47',
   },
   {
-    id: 'baltic-petrol',
+    key: 'baltic-petrol',
     label: 'Baltic Petrol Glass',
     fill: '#3d6873',
     sideShade: '#305660',
@@ -177,7 +177,7 @@ export const DAYTIME_TONES = Object.freeze([
 
   // Architectural Green Curtain Glass
   {
-    id: 'jade-glass',
+    key: 'jade-glass',
     label: 'Jade Curtain Glass',
     fill: '#b7d5cc',
     sideShade: '#a1c4ba',
@@ -190,7 +190,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#30574c',
   },
   {
-    id: 'sage-glass',
+    key: 'sage-glass',
     label: 'Sage Green Glass',
     fill: '#bfd1c2',
     sideShade: '#abc1af',
@@ -203,7 +203,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#39543e',
   },
   {
-    id: 'emerald-glass',
+    key: 'emerald-glass',
     label: 'Deep Viridian Glass',
     fill: '#7fa699',
     sideShade: '#6a9486',
@@ -218,7 +218,7 @@ export const DAYTIME_TONES = Object.freeze([
 
   // Architectural Masonry, Concrete & Metallic Neutrals
   {
-    id: 'chalk',
+    key: 'chalk',
     label: 'Bright Travertine',
     fill: '#eef0f2',
     sideShade: '#e0e4e8',
@@ -231,7 +231,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#526170',
   },
   {
-    id: 'concrete',
+    key: 'concrete',
     label: 'Architectural Concrete',
     fill: '#dce2e8',
     sideShade: '#cdd5de',
@@ -244,7 +244,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#495a6c',
   },
   {
-    id: 'limestone',
+    key: 'limestone',
     label: 'Warm Limestone',
     fill: '#e6e2d8',
     sideShade: '#d9d3c7',
@@ -257,7 +257,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#545e69',
   },
   {
-    id: 'sandstone',
+    key: 'sandstone',
     label: 'Pale Sandstone',
     fill: '#eae1d3',
     sideShade: '#ded2c0',
@@ -270,7 +270,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#5f584f',
   },
   {
-    id: 'champagne',
+    key: 'champagne',
     label: 'Champagne Aluminum',
     fill: '#e3ddd2',
     sideShade: '#d4ccc0',
@@ -283,7 +283,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#58544c',
   },
   {
-    id: 'slate',
+    key: 'slate',
     label: 'Cool Slate',
     fill: '#c9d2dc',
     sideShade: '#b8c4d0',
@@ -296,7 +296,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#435160',
   },
   {
-    id: 'warm-bronze',
+    key: 'warm-bronze',
     label: 'Bronze Pewter',
     fill: '#cfc8be',
     sideShade: '#bfb7ab',
@@ -311,7 +311,7 @@ export const DAYTIME_TONES = Object.freeze([
 
   // Dark Architectural Steel & Charcoal
   {
-    id: 'graphite-charcoal',
+    key: 'graphite-charcoal',
     label: 'Graphite Charcoal',
     fill: '#48505a',
     sideShade: '#39404a',
@@ -324,7 +324,7 @@ export const DAYTIME_TONES = Object.freeze([
     mechBarFill: '#1a1f26',
   },
   {
-    id: 'obsidian-black',
+    key: 'obsidian-black',
     label: 'Obsidian Black Steel',
     fill: '#2c3138',
     sideShade: '#21252b',
@@ -338,7 +338,7 @@ export const DAYTIME_TONES = Object.freeze([
   },
 ]);
 
-const TONE_MAP = new Map(DAYTIME_TONES.map((t) => [t.id, t]));
+const TONE_MAP = new Map(DAYTIME_TONES.map((t) => [t.key, t]));
 const CUSTOM_TONE_CACHE = new Map();
 
 export const ARCHITECTURAL_COLOR_LIMITS = Object.freeze({
@@ -347,8 +347,8 @@ export const ARCHITECTURAL_COLOR_LIMITS = Object.freeze({
   MAX_LIGHTNESS: 0.92,
 });
 
-export function isCustomHexTone(toneId) {
-  return typeof toneId === 'string' && /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(toneId.trim());
+export function isCustomHexTone(toneKey) {
+  return typeof toneKey === 'string' && /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(toneKey.trim());
 }
 
 function normalizeHex6(hex) {
@@ -374,7 +374,7 @@ function rgbToHsl(r, g, b) {
   if (max === min) return [0, 0, l];
   const d = max - min;
   const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  let h = 0;
+  let h;
   if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
   else if (max === gn) h = (bn - rn) / d + 2;
   else h = (rn - gn) / d + 4;
@@ -388,9 +388,9 @@ function hslToHex(h, s, l) {
   const c = (1 - Math.abs(2 * ln - 1)) * sn;
   const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
   const m = ln - c / 2;
-  let r = 0;
-  let g = 0;
-  let b = 0;
+  let r;
+  let g;
+  let b;
   if (hn < 60) [r, g, b] = [c, x, 0];
   else if (hn < 120) [r, g, b] = [x, c, 0];
   else if (hn < 180) [r, g, b] = [0, c, x];
@@ -433,7 +433,7 @@ export function deriveToneFromHex(rawHex) {
   const isDark = l < 0.42;
 
   const tone = Object.freeze({
-    id: hex,
+    key: hex,
     label: `Custom (${hex.toUpperCase()})`,
     fill: hex,
     sideShade: hslToHex(h, s, Math.max(0.08, l - 0.06)),
@@ -451,9 +451,9 @@ export function deriveToneFromHex(rawHex) {
   return tone;
 }
 
-export function getTone(toneId) {
-  if (TONE_MAP.has(toneId)) return TONE_MAP.get(toneId);
-  if (isCustomHexTone(toneId)) return deriveToneFromHex(toneId);
+export function getTone(toneKey) {
+  if (TONE_MAP.has(toneKey)) return TONE_MAP.get(toneKey);
+  if (isCustomHexTone(toneKey)) return deriveToneFromHex(toneKey);
   return DAYTIME_TONES[0];
 }
 
@@ -662,10 +662,10 @@ const TONE_TO_HC_FAMILY = Object.freeze({
   'warm-bronze': 'bronze',
 });
 
-export function resolveHighContrastTone(toneId, { isDusk = false } = {}) {
-  let familyKey = TONE_TO_HC_FAMILY[toneId];
-  if (!familyKey && isCustomHexTone(toneId)) {
-    const { hex } = clampArchitecturalColor(toneId);
+export function resolveHighContrastTone(toneKey, { isDusk = false } = {}) {
+  let familyKey = TONE_TO_HC_FAMILY[toneKey];
+  if (!familyKey && isCustomHexTone(toneKey)) {
+    const { hex } = clampArchitecturalColor(toneKey);
     const [r, g, b] = hexToRgb(hex);
     const [, , l] = rgbToHsl(r, g, b);
     familyKey = l < 0.42 ? 'deepGlass' : 'glass';

@@ -95,7 +95,7 @@ describe('skyline generator', () => {
     const fg = bldgs.filter((b) => b.layer === 'foreground').sort((a, b) => a.x - b.x);
     const byStreet = new Map();
     for (const b of fg) {
-      const m = /^(\d+)\s+(.+)$/.exec(b.name);
+      const m = /^(\d+)\s+(\S.*)$/.exec(b.name);
       if (!m) continue;
       const num = Number(m[1]);
       const street = m[2];

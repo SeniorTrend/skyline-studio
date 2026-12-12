@@ -1,3 +1,4 @@
+import { readIdentityFields, writeIdentityFields } from '../storage/identityFields.js';
 // Semi-persistent per-savefile history storage backed by browser IndexedDB
 // (with an injectable async adapter for deterministic Node unit/integration testing).
 
@@ -56,17 +57,17 @@ export function createHistoryStorage({ dbName = DEFAULT_DB_NAME, adapter = null 
   const backing = adapter || createIndexedDbAdapter(dbName);
 
   return {
-    async load(saveId) {
-      if (!saveId) return null;
-      return (await backing.get(String(saveId))) ?? null;
+    async load(saveKey) {
+      if (!saveKey) return null;
+      return readIdentityFields(await backing.get(String(saveKey))) ?? null;
     },
-    async save(saveId, serializedTimeline) {
-      if (!saveId || !serializedTimeline) return;
-      await backing.set(String(saveId), serializedTimeline);
+    async save(saveKey, serializedTimeline) {
+      if (!saveKey || !serializedTimeline) return;
+      await backing.set(String(saveKey), writeIdentityFields(serializedTimeline));
     },
-    async clearSave(saveId) {
-      if (!saveId) return;
-      await backing.delete(String(saveId));
+    async clearSave(saveKey) {
+      if (!saveKey) return;
+      await backing.delete(String(saveKey));
     },
     async clearAll() {
       await backing.clear();

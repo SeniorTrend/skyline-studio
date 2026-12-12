@@ -151,9 +151,9 @@ export function renderSkyline(ctx, state) {
     buildingsVersion = 0,
     layerVersions = null,
     layerCacheMode = 'single',
-    selectedId,
-    hoveredId,
-    highlightedZoneId = null,
+    selectedBuildingKey,
+    hoveredBuildingKey,
+    highlightedZoneKey = null,
     isResizingWidth = false,
     smartGuides = null,
     measurement = null,
@@ -191,10 +191,65 @@ export function renderSkyline(ctx, state) {
   const viewKey = `${backdrop}|${crispFloorLines ? 1 : 0}|${highContrast ? 1 : 0}|${underlayKey}|${camera.zoom.toFixed(4)}|${camera.offsetX.toFixed(2)}|${camera.offsetY.toFixed(2)}|${pixelW}x${pixelH}|${dpr}`;
 
   if (activeMode === 'per-layer') {
+    drawLayeredScene();
+  } else {
+    drawCachedScene();
+  }
+
+  // Dynamic overlay pass: hover highlight/tag, selected border/handles/callout, sticky ruler
+  drawHover();
+  drawSelection();
+
+  if (smartGuides && smartGuides.length > 0) {
+    drawSmartGuides(ctx, smartGuides, camera, dpr);
+  }
+
+  if (measurement) {
+    drawTapeMeasureOverlay(ctx, measurement, camera, dpr, isDusk);
+  }
+
+  drawElevationRuler(ctx, H, camera, metrics, pointerWorld, dpr, isDusk);
+
+  ctx.restore();
+
+  function drawCachedLayers() {
+    for (let li = 0; li < orderedLayers.length; li++) {
+      const layerKey = orderedLayers[li];
+      const lVer =
+        layerVersions && layerVersions[layerKey] !== undefined
+          ? layerVersions[layerKey]
+          : buildingsVersion;
+      const cacheKey = `${lVer}|${viewKey}`;
+      const layerCtx = defaultLayerCachePool.getContext(layerKey, pixelW, pixelH);
+      if (!layerCtx) continue;
+      if (!defaultLayerCachePool.isHit(layerKey, cacheKey)) {
+        defaultLayerCachePool.markKey(layerKey, cacheKey);
+        layerCtx.save();
+        layerCtx.setTransform(1, 0, 0, 1, 0, 0);
+        layerCtx.clearRect(0, 0, pixelW, pixelH);
+        layerCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        renderBuildingsPass(layerCtx, layerKey, {
+          camera,
+          buildings,
+          metrics,
+          H,
+          zoom,
+          dpr,
+          isDusk,
+          crispFloorLines,
+          highContrast,
+        });
+        layerCtx.restore();
+      }
+      ctx.drawImage(defaultLayerCachePool.getCanvas(layerKey), 0, 0, W, H);
+    }
+  }
+
+  function drawLayeredScene() {
     const backdropCtx = defaultLayerCachePool.getContext(BACKDROP_LAYER_KEY, pixelW, pixelH);
     if (backdropCtx) {
-      const activeIds = new Set([BACKDROP_LAYER_KEY, ...orderedLayers]);
-      defaultLayerCachePool.pruneExcept(activeIds);
+      const activeKeys = new Set([BACKDROP_LAYER_KEY, ...orderedLayers]);
+      defaultLayerCachePool.pruneExcept(activeKeys);
 
       if (!defaultLayerCachePool.isHit(BACKDROP_LAYER_KEY, viewKey)) {
         defaultLayerCachePool.markKey(BACKDROP_LAYER_KEY, viewKey);
@@ -214,36 +269,7 @@ export function renderSkyline(ctx, state) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.drawImage(defaultLayerCachePool.getCanvas(BACKDROP_LAYER_KEY), 0, 0, W, H);
 
-      for (let li = 0; li < orderedLayers.length; li++) {
-        const layerId = orderedLayers[li];
-        const lVer =
-          layerVersions && layerVersions[layerId] !== undefined
-            ? layerVersions[layerId]
-            : buildingsVersion;
-        const layerKey = `${lVer}|${viewKey}`;
-        const layerCtx = defaultLayerCachePool.getContext(layerId, pixelW, pixelH);
-        if (!layerCtx) continue;
-        if (!defaultLayerCachePool.isHit(layerId, layerKey)) {
-          defaultLayerCachePool.markKey(layerId, layerKey);
-          layerCtx.save();
-          layerCtx.setTransform(1, 0, 0, 1, 0, 0);
-          layerCtx.clearRect(0, 0, pixelW, pixelH);
-          layerCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          renderBuildingsPass(layerCtx, layerId, {
-            camera,
-            buildings,
-            metrics,
-            H,
-            zoom,
-            dpr,
-            isDusk,
-            crispFloorLines,
-            highContrast,
-          });
-          layerCtx.restore();
-        }
-        ctx.drawImage(defaultLayerCachePool.getCanvas(layerId), 0, 0, W, H);
-      }
+      drawCachedLayers();
     } else {
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -263,7 +289,9 @@ export function renderSkyline(ctx, state) {
         referenceUnderlay,
       });
     }
-  } else {
+  }
+
+  function drawCachedScene() {
     const sceneKey = `${buildingsVersion}|${viewKey}`;
     const cacheCtx = defaultSceneCache.getContext(pixelW, pixelH);
 
@@ -310,41 +338,33 @@ export function renderSkyline(ctx, state) {
     }
   }
 
-  // Dynamic overlay pass: hover highlight/tag, selected border/handles/callout, sticky ruler
-  if (hoveredId && hoveredId !== selectedId) {
-    const hovered = buildings.find((b) => b.id === hoveredId);
-    if (hovered) {
-      drawBuildingOutlineOverlay(ctx, hovered, camera, dpr, isDusk ? '#60a5fa' : '#2563eb', 1.5);
-      if (hoverCallouts) {
-        drawSelectionOverlay(ctx, hovered, camera, dpr, { showHandles: false });
-      } else {
-        drawHoverTag(ctx, hovered, camera);
+  function drawHover() {
+    if (hoveredBuildingKey && hoveredBuildingKey !== selectedBuildingKey) {
+      const hovered = buildings.find((b) => b.key === hoveredBuildingKey);
+      if (hovered) {
+        drawBuildingOutlineOverlay(ctx, hovered, camera, dpr, isDusk ? '#60a5fa' : '#2563eb', 1.5);
+        if (hoverCallouts) {
+          drawSelectionOverlay(ctx, hovered, camera, dpr, { showHandles: false });
+        } else {
+          drawHoverTag(ctx, hovered, camera);
+        }
       }
     }
   }
-  if (selectedId) {
-    const selected = buildings.find((b) => b.id === selectedId);
-    if (selected) {
-      drawBuildingOutlineOverlay(ctx, selected, camera, dpr, isDusk ? '#60a5fa' : '#1d4ed8', 2);
-      if (highlightedZoneId) {
-        drawHighlightedZoneOverlay(ctx, selected, highlightedZoneId, camera, dpr);
+
+  function drawSelection() {
+    if (selectedBuildingKey) {
+      const selected = buildings.find((b) => b.key === selectedBuildingKey);
+      if (selected) {
+        drawBuildingOutlineOverlay(ctx, selected, camera, dpr, isDusk ? '#60a5fa' : '#1d4ed8', 2);
+        if (highlightedZoneKey) {
+          drawHighlightedZoneOverlay(ctx, selected, highlightedZoneKey, camera, dpr);
+        }
+        if (isResizingWidth) {
+          drawDualResizeBoxes(ctx, selected, camera, dpr);
+        }
+        drawSelectionOverlay(ctx, selected, camera, dpr, { showHandles: true });
       }
-      if (isResizingWidth) {
-        drawDualResizeBoxes(ctx, selected, camera, dpr);
-      }
-      drawSelectionOverlay(ctx, selected, camera, dpr, { showHandles: true });
     }
   }
-
-  if (smartGuides && smartGuides.length > 0) {
-    drawSmartGuides(ctx, smartGuides, camera, dpr);
-  }
-
-  if (measurement) {
-    drawTapeMeasureOverlay(ctx, measurement, camera, dpr, isDusk);
-  }
-
-  drawElevationRuler(ctx, H, camera, metrics, pointerWorld, dpr, isDusk);
-
-  ctx.restore();
 }

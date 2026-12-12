@@ -29,19 +29,19 @@ describe('v0.8.0 Architectural Massing & Site Width Lock', () => {
   test('supports 200m Site Width, blocks shrinking below bulk when locked, and allows shrinking when unlocked', () => {
     const store = createBuildingStore([
       {
-        id: 'm1',
+        key: 'm1',
         name: 'Mega Lot Tower',
         x: 100,
         width: 180,
         zones: [
-          { id: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 120 },
-          { id: 'z2', kind: 'occupied', floors: 20, floorHeight: 4, width: 120 },
+          { key: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 120 },
+          { key: 'z2', kind: 'occupied', floors: 20, floorHeight: 4, width: 120 },
         ],
       },
     ]);
 
     assert.equal(LIMITS.MAX_WIDTH, 200);
-    assert.equal(store.getById('m1').siteWidthLocked, true);
+    assert.equal(store.getByKey('m1').siteWidthLocked, true);
 
     // Locked: expanding up to 200m works freely
     const expanded = store.update('m1', { width: 200 });
@@ -62,13 +62,13 @@ describe('v0.8.0 Architectural Massing & Site Width Lock', () => {
   test('widening a zone beyond current Site Width auto-expands Site Width up to 200m', () => {
     const store = createBuildingStore([
       {
-        id: 'm2',
+        key: 'm2',
         name: 'Auto Expand Tower',
         x: 50,
         width: 80,
         zones: [
-          { id: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 80 },
-          { id: 'z2', kind: 'occupied', floors: 10, floorHeight: 4, width: 80 },
+          { key: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 80 },
+          { key: 'z2', kind: 'occupied', floors: 10, floorHeight: 4, width: 80 },
         ],
       },
     ]);
@@ -85,17 +85,17 @@ describe('v0.8.0 Architectural Massing & Site Width Lock', () => {
   test('#36 zone width & alignment inheritance caps at zone below (no default cantilever) with Lobby undercut exemption', () => {
     const store = createBuildingStore([
       {
-        id: 'm3',
+        key: 'm3',
         name: 'Setback Tower',
         x: 0,
         width: 120,
         zones: [
-          { id: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 60 },
-          { id: 'z2', kind: 'occupied', floors: 10, floorHeight: 4, width: 100, offsetRatio: 0.5 },
+          { key: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 60 },
+          { key: 'z2', kind: 'occupied', floors: 10, floorHeight: 4, width: 100, offsetRatio: 0.5 },
         ],
       },
     ]);
-    const b = store.getById('m3');
+    const b = store.getByKey('m3');
 
     // Last created zone was 120m, but zone below is 100m -> capped to 100m!
     const res = resolveInheritedZoneWidthAndAlign({
@@ -109,15 +109,15 @@ describe('v0.8.0 Architectural Massing & Site Width Lock', () => {
     // Lobby undercut exemption: if only Lobby (60m) exists on a 120m site, new zone caps at 120m, not 60m
     const lobbyOnlyStore = createBuildingStore([
       {
-        id: 'm4',
+        key: 'm4',
         name: 'One Taikoo Style',
         x: 0,
         width: 120,
-        zones: [{ id: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 60 }],
+        zones: [{ key: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 60 }],
       },
     ]);
     const aboveLobby = resolveInheritedZoneWidthAndAlign({
-      building: lobbyOnlyStore.getById('m4'),
+      building: lobbyOnlyStore.getByKey('m4'),
       lastCreatedZone: { width: 100, offsetRatio: 0.5 },
     });
     assert.equal(aboveLobby.width, 100);
@@ -127,45 +127,45 @@ describe('v0.8.0 Architectural Massing & Site Width Lock', () => {
   test('computeStructureMetrics & context-aware width handle targeting (#17-#19, #26-#29)', () => {
     const store = createBuildingStore([
       {
-        id: 'm5',
+        key: 'm5',
         name: 'Stepped Tower',
         x: 100,
         width: 100,
         zones: [
-          { id: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 100 },
-          { id: 'z2', kind: 'occupied', floors: 15, floorHeight: 4, width: 80 },
-          { id: 'z3', kind: 'occupied', floors: 10, floorHeight: 4, width: 60 },
+          { key: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 100 },
+          { key: 'z2', kind: 'occupied', floors: 15, floorHeight: 4, width: 80 },
+          { key: 'z3', kind: 'occupied', floors: 10, floorHeight: 4, width: 60 },
         ],
       },
     ]);
-    const b = store.getById('m5');
+    const b = store.getByKey('m5');
     const struct = computeStructureMetrics(b);
     assert.equal(struct.largestStructuralWidth, 100);
     assert.equal(struct.hasSetbacks, true);
     assert.equal(struct.setbackCount, 1);
 
     // General sub-tab -> Site drag
-    assert.deepEqual(resolveWidthDragTarget(b, { activeTab: 'general', highlightedZoneId: 'z2' }), {
+    assert.deepEqual(resolveWidthDragTarget(b, { activeTab: 'general', highlightedZoneKey: 'z2' }), {
       mode: 'site',
-      zoneId: null,
+      zoneKey: null,
     });
     // Structure sub-tab with highlighted zone -> that zone
-    assert.deepEqual(resolveWidthDragTarget(b, { activeTab: 'structure', highlightedZoneId: 'z2' }), {
+    assert.deepEqual(resolveWidthDragTarget(b, { activeTab: 'structure', highlightedZoneKey: 'z2' }), {
       mode: 'zone',
-      zoneId: 'z2',
+      zoneKey: 'z2',
     });
     // Structure sub-tab with setbacks & no highlight -> highest occupied/mech zone (z3)
-    assert.deepEqual(resolveWidthDragTarget(b, { activeTab: 'structure', highlightedZoneId: null }), {
+    assert.deepEqual(resolveWidthDragTarget(b, { activeTab: 'structure', highlightedZoneKey: null }), {
       mode: 'zone',
-      zoneId: 'z3',
+      zoneKey: 'z3',
     });
 
     // Site drag patch when locked respects largestStructuralWidth
     const lockedPatch = computeResizeHandlePatch(
       {
         handleKind: 'resize-width-right',
-        buildingId: b.id,
-        widthDragTarget: { mode: 'site', zoneId: null },
+        buildingKey: b.key,
+        widthDragTarget: { mode: 'site', zoneKey: null },
         initial: b,
       },
       { x: 150, y: 40 }
@@ -175,8 +175,8 @@ describe('v0.8.0 Architectural Massing & Site Width Lock', () => {
   });
 
   test('computeSmartSnapX snaps to neighbor edge and 10m standard gap', () => {
-    const b1 = { id: 'b1', x: 100, width: 50, hidden: false };
-    const b2 = { id: 'b2', x: 200, width: 40, hidden: false };
+    const b1 = { key: 'b1', x: 100, width: 50, hidden: false };
+    const b2 = { key: 'b2', x: 200, width: 40, hidden: false };
 
     // Candidate 161.5 is within 3m of 150 + 10 = 160 (10m gap)
     const gapSnap = computeSmartSnapX(b2, 161.5, [b1, b2]);
@@ -194,14 +194,14 @@ describe('v0.8.0 Architectural Massing & Site Width Lock', () => {
 describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () => {
   test('supports asymmetric L/R taper angles, outward flare clamping, and 4m pinch guard on regular zones', () => {
     const b = normalizeBuilding({
-      id: 'tap-1',
+      key: 'tap-1',
       name: 'Tapered Tower',
       x: 100,
       width: 100,
       zones: [
-        { id: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 80, offsetRatio: 0.5 },
+        { key: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 80, offsetRatio: 0.5 },
         {
-          id: 'z2',
+          key: 'z2',
           kind: 'occupied',
           floors: 20,
           floorHeight: 5,
@@ -212,7 +212,7 @@ describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () 
         },
       ],
     });
-    const zm2 = b.zoneMetrics[1];
+    const zm2 = b.zoneGeometries[1];
     assert.equal(zm2.taperLeftDeg, -20);
     assert.equal(zm2.taperRightDeg, 45);
     assert.equal(zm2.baseWidth, 80);
@@ -222,13 +222,13 @@ describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () 
 
     // Extreme symmetric inward pinch stops cleanly at 4m
     const extremePinch = normalizeBuilding({
-      id: 'tap-2',
+      key: 'tap-2',
       name: 'Needle Tower',
       x: 0,
       width: 40,
       zones: [
         {
-          id: 'z1',
+          key: 'z1',
           kind: 'occupied',
           floors: 20,
           floorHeight: 4,
@@ -238,24 +238,24 @@ describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () 
         },
       ],
     });
-    assert.equal(extremePinch.zoneMetrics[0].topWidth, 4);
+    assert.equal(extremePinch.zoneGeometries[0].topWidth, 4);
     assert.equal(computeStructureMetrics(extremePinch).hasTaper, true);
     assert.deepEqual(
-      resolveWidthDragTarget(extremePinch, { activeTab: 'structure', highlightedZoneId: null }),
-      { mode: 'zone', zoneId: 'z1' }
+      resolveWidthDragTarget(extremePinch, { activeTab: 'structure', highlightedZoneKey: null }),
+      { mode: 'zone', zoneKey: 'z1' }
     );
   });
 
   test('prevents disconnected floating zones via structural bearing guard and inherits from below top envelope', () => {
     const b = normalizeBuilding({
-      id: 'bear-1',
+      key: 'bear-1',
       name: 'Cantilevered Taper',
       x: 0,
       width: 140,
       zones: [
-        { id: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 120, offsetRatio: 0.5 },
+        { key: 'z1', kind: 'lobby', floors: 1, floorHeight: 8, width: 120, offsetRatio: 0.5 },
         {
-          id: 'z2',
+          key: 'z2',
           kind: 'occupied',
           floors: 25,
           floorHeight: 4,
@@ -265,7 +265,7 @@ describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () 
           taperRightDeg: 45, // right side tapers sharply leftward, leaving small top on left side
         },
         {
-          id: 'z3',
+          key: 'z3',
           kind: 'occupied',
           floors: 10,
           floorHeight: 4,
@@ -274,8 +274,8 @@ describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () 
         },
       ],
     });
-    const zm2 = b.zoneMetrics[1];
-    const zm3 = b.zoneMetrics[2];
+    const zm2 = b.zoneGeometries[1];
+    const zm3 = b.zoneGeometries[2];
     const overlap = Math.min(zm3.baseRight, zm2.topRight) - Math.max(zm3.baseLeft, zm2.topLeft);
     assert.ok(
       overlap >= Math.min(LIMITS.MIN_BEARING_OVERLAP, zm3.baseWidth, zm2.topWidth) - 0.05,
@@ -284,7 +284,7 @@ describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () 
 
     // #36 inheritance caps width at topWidth of tapered zone below (not its wider base)
     const inherited = resolveInheritedZoneWidthAndAlign({
-      building: { ...b, zoneMetrics: [zm2], zones: [b.zones[1]] },
+      building: { ...b, zoneGeometries: [zm2], zones: [b.zones[1]] },
       lastCreatedZone: { width: 100, offsetRatio: 0.5 },
     });
     assert.equal(inherited.width, zm2.topWidth);
@@ -292,28 +292,28 @@ describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () 
 
     // Lobby undercut exemption still allows upper zone wider than Lobby
     const lobbyB = normalizeBuilding({
-      id: 'lob-1',
+      key: 'lob-1',
       name: 'Taikoo Undercut',
       x: 0,
       width: 100,
       zones: [
-        { id: 'l1', kind: 'lobby', floors: 1, floorHeight: 10, width: 40, offsetRatio: 0.5 },
-        { id: 'o1', kind: 'occupied', floors: 10, floorHeight: 4, width: 90, offsetRatio: 0.5 },
+        { key: 'l1', kind: 'lobby', floors: 1, floorHeight: 10, width: 40, offsetRatio: 0.5 },
+        { key: 'o1', kind: 'occupied', floors: 10, floorHeight: 4, width: 90, offsetRatio: 0.5 },
       ],
     });
-    assert.equal(lobbyB.zoneMetrics[1].baseWidth, 90);
-    assert.equal(lobbyB.zoneMetrics[0].baseWidth, 40);
+    assert.equal(lobbyB.zoneGeometries[1].baseWidth, 90);
+    assert.equal(lobbyB.zoneGeometries[0].baseWidth, 40);
   });
 
   test('bulkhead supports 0m triangular apex and Integrate Equilateral absorbing n floors with counterpart clamp', () => {
     const bApex = normalizeBuilding({
-      id: 'bh-apex',
+      key: 'bh-apex',
       name: 'Apex Crown',
       x: 0,
       width: 60,
       zones: [
-        { id: 'l1', kind: 'lobby', floors: 1, floorHeight: 8, width: 60 },
-        { id: 'o1', kind: 'occupied', floors: 15, floorHeight: 4, width: 60 },
+        { key: 'l1', kind: 'lobby', floors: 1, floorHeight: 8, width: 60 },
+        { key: 'o1', kind: 'occupied', floors: 15, floorHeight: 4, width: 60 },
       ],
       bulkhead: { width: 30, height: 12, offsetRatio: 0.5, apexTriangle: true },
     });
@@ -323,13 +323,13 @@ describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () 
 
     // Integrated Equilateral crown absorbing excessive floors gets clamped to topZone.floors - 1
     const bInt = normalizeBuilding({
-      id: 'bh-eq',
+      key: 'bh-eq',
       name: 'Triangle Crown Tower',
       x: 0,
       width: 50,
       zones: [
-        { id: 'l1', kind: 'lobby', floors: 1, floorHeight: 8, width: 50 },
-        { id: 'o1', kind: 'occupied', floors: 12, floorHeight: 4, width: 50 },
+        { key: 'l1', kind: 'lobby', floors: 1, floorHeight: 8, width: 50 },
+        { key: 'o1', kind: 'occupied', floors: 12, floorHeight: 4, width: 50 },
       ],
       bulkhead: { height: 6, integrateEquilateral: true, integratedFloors: 99 },
     });
@@ -346,29 +346,29 @@ describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () 
 
     // Hit-testing ignores cut-away top corner outside sloped integrated triangle
     assert.equal(hitTestBuildings([bInt], 1, bInt.height - 1), null);
-    assert.equal(hitTestBuildings([bInt], 25, bInt.height + 2)?.id, 'bh-eq');
+    assert.equal(hitTestBuildings([bInt], 25, bInt.height + 2)?.key, 'bh-eq');
   });
 
   test('Taper Sets create continuous 1-degree symmetric multi-zone slope with Lobby include/exclude toggle', () => {
     const store = createBuildingStore([
       {
-        id: 'tg-b1',
+        key: 'tg-b1',
         name: 'Continuous 5-Zone Tower',
         x: 0,
         width: 80,
         zones: [
-          { id: 'l1', kind: 'lobby', floors: 1, floorHeight: 8, width: 80 },
-          { id: 'z1', kind: 'occupied', floors: 10, floorHeight: 4, width: 80 },
-          { id: 'z2', kind: 'mechanical', floors: 1, floorHeight: 6, width: 80 },
-          { id: 'z3', kind: 'occupied', floors: 10, floorHeight: 4, width: 80 },
-          { id: 'z4', kind: 'occupied', floors: 10, floorHeight: 4, width: 80 },
-          { id: 'z5', kind: 'occupied', floors: 10, floorHeight: 4, width: 80 },
+          { key: 'l1', kind: 'lobby', floors: 1, floorHeight: 8, width: 80 },
+          { key: 'z1', kind: 'occupied', floors: 10, floorHeight: 4, width: 80 },
+          { key: 'z2', kind: 'mechanical', floors: 1, floorHeight: 6, width: 80 },
+          { key: 'z3', kind: 'occupied', floors: 10, floorHeight: 4, width: 80 },
+          { key: 'z4', kind: 'occupied', floors: 10, floorHeight: 4, width: 80 },
+          { key: 'z5', kind: 'occupied', floors: 10, floorHeight: 4, width: 80 },
         ],
       },
     ]);
 
     store.addTaperGroup('tg-b1', {
-      id: 'set-a',
+      key: 'set-a',
       name: 'Set A (1°)',
       mode: 'angle',
       symmetric: true,
@@ -376,48 +376,48 @@ describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () 
       followBelow: true,
     });
     const aboveLobby = store.assignTaperGroupToZones('tg-b1', 'set-a', { includeLobby: false });
-    assert.equal(aboveLobby.zoneMetrics[0].taperLeftDeg, 0, 'Lobby stays vertical when excluded');
-    for (let zi = 1; zi < aboveLobby.zoneMetrics.length; zi++) {
-      const zm = aboveLobby.zoneMetrics[zi];
-      assert.equal(zm.taperLeftDeg, 1);
-      assert.equal(zm.taperRightDeg, 1);
-      if (zi > 1) {
-        const prev = aboveLobby.zoneMetrics[zi - 1];
-        assert.equal(zm.baseLeft, prev.topLeft, `Zone ${zi} baseLeft flush-joins below topLeft`);
-        assert.equal(zm.baseRight, prev.topRight, `Zone ${zi} baseRight flush-joins below topRight`);
+    assert.equal(aboveLobby.zoneGeometries[0].taperLeftDeg, 0, 'Lobby stays vertical when excluded');
+    for (let zoneIndex = 1; zoneIndex < aboveLobby.zoneGeometries.length; zoneIndex++) {
+      const zoneGeometry = aboveLobby.zoneGeometries[zoneIndex];
+      assert.equal(zoneGeometry.taperLeftDeg, 1);
+      assert.equal(zoneGeometry.taperRightDeg, 1);
+      if (zoneIndex > 1) {
+        const prev = aboveLobby.zoneGeometries[zoneIndex - 1];
+        assert.equal(zoneGeometry.baseLeft, prev.topLeft, `Zone ${zoneIndex} baseLeft flush-joins below topLeft`);
+        assert.equal(zoneGeometry.baseRight, prev.topRight, `Zone ${zoneIndex} baseRight flush-joins below topRight`);
       }
     }
 
     // Adding floors to Zone 1 automatically reflows Zones 2..5 seamlessly
     const reflowed = store.updateZone('tg-b1', 'z1', { floors: 15 });
-    for (let zi = 2; zi < reflowed.zoneMetrics.length; zi++) {
-      assert.equal(reflowed.zoneMetrics[zi].baseLeft, reflowed.zoneMetrics[zi - 1].topLeft);
-      assert.equal(reflowed.zoneMetrics[zi].baseRight, reflowed.zoneMetrics[zi - 1].topRight);
+    for (let zoneIndex = 2; zoneIndex < reflowed.zoneGeometries.length; zoneIndex++) {
+      assert.equal(reflowed.zoneGeometries[zoneIndex].baseLeft, reflowed.zoneGeometries[zoneIndex - 1].topLeft);
+      assert.equal(reflowed.zoneGeometries[zoneIndex].baseRight, reflowed.zoneGeometries[zoneIndex - 1].topRight);
     }
 
     // Reassigning with includeLobby: true makes Lobby taper seamlessly too
     const withLobby = store.assignTaperGroupToZones('tg-b1', 'set-a', { includeLobby: true });
-    assert.equal(withLobby.zoneMetrics[0].taperLeftDeg, 1);
-    assert.equal(withLobby.zoneMetrics[1].baseLeft, withLobby.zoneMetrics[0].topLeft);
+    assert.equal(withLobby.zoneGeometries[0].taperLeftDeg, 1);
+    assert.equal(withLobby.zoneGeometries[1].baseLeft, withLobby.zoneGeometries[0].topLeft);
   });
 
   test('Taper Sets Fit-to-Top-Width mode, stacked Taper Sets, and store/XML round-trip', () => {
     const store = createBuildingStore([
       {
-        id: 'tg-b2',
+        key: 'tg-b2',
         name: 'Target Width & Dual Sets',
         x: 0,
         width: 80,
         taperGroups: [
           {
-            id: 'set-fit',
+            key: 'set-fit',
             name: 'Fit 30m',
             mode: 'targetTopWidth',
             targetTopWidth: 30,
             followBelow: true,
           },
           {
-            id: 'set-steep',
+            key: 'set-steep',
             name: 'Steep Crown',
             mode: 'angle',
             symmetric: true,
@@ -426,18 +426,18 @@ describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () 
           },
         ],
         zones: [
-          { id: 'l1', kind: 'lobby', floors: 1, floorHeight: 8, width: 60 },
-          { id: 'z1', kind: 'occupied', floors: 10, floorHeight: 4, width: 60, taperGroupId: 'set-fit' },
-          { id: 'z2', kind: 'occupied', floors: 10, floorHeight: 4, width: 60, taperGroupId: 'set-fit' },
-          { id: 'z3', kind: 'occupied', floors: 10, floorHeight: 4, width: 60, taperGroupId: 'set-fit' },
-          { id: 'z4', kind: 'occupied', floors: 10, floorHeight: 4, width: 60, taperGroupId: 'set-fit' },
-          { id: 'z5', kind: 'occupied', floors: 10, floorHeight: 4, width: 60, taperGroupId: 'set-fit' },
+          { key: 'l1', kind: 'lobby', floors: 1, floorHeight: 8, width: 60 },
+          { key: 'z1', kind: 'occupied', floors: 10, floorHeight: 4, width: 60, taperGroupKey: 'set-fit' },
+          { key: 'z2', kind: 'occupied', floors: 10, floorHeight: 4, width: 60, taperGroupKey: 'set-fit' },
+          { key: 'z3', kind: 'occupied', floors: 10, floorHeight: 4, width: 60, taperGroupKey: 'set-fit' },
+          { key: 'z4', kind: 'occupied', floors: 10, floorHeight: 4, width: 60, taperGroupKey: 'set-fit' },
+          { key: 'z5', kind: 'occupied', floors: 10, floorHeight: 4, width: 60, taperGroupKey: 'set-fit' },
         ],
       },
     ]);
 
-    const fitted = store.getById('tg-b2');
-    const lastZm = fitted.zoneMetrics[fitted.zoneMetrics.length - 1];
+    const fitted = store.getByKey('tg-b2');
+    const lastZm = fitted.zoneGeometries[fitted.zoneGeometries.length - 1];
     assert.ok(
       Math.abs(lastZm.topWidth - 30) <= 0.2,
       `expected topWidth ≈ 30m without manual calculation, got ${lastZm.topWidth}`
@@ -446,12 +446,12 @@ describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () 
     assert.ok(solved.leftDeg > 4 && solved.leftDeg < 5);
 
     // Assign upper 2 zones to a second stacked Taper Set with Follow Below
-    store.updateZone('tg-b2', 'z4', { taperGroupId: 'set-steep', followBelow: true });
-    store.updateZone('tg-b2', 'z5', { taperGroupId: 'set-steep' });
-    const stacked = store.getById('tg-b2');
-    assert.equal(stacked.zoneMetrics[4].taperLeftDeg, 4);
-    assert.equal(stacked.zoneMetrics[4].baseLeft, stacked.zoneMetrics[3].topLeft);
-    assert.equal(stacked.zoneMetrics[5].baseLeft, stacked.zoneMetrics[4].topLeft);
+    store.updateZone('tg-b2', 'z4', { taperGroupKey: 'set-steep', followBelow: true });
+    store.updateZone('tg-b2', 'z5', { taperGroupKey: 'set-steep' });
+    const stacked = store.getByKey('tg-b2');
+    assert.equal(stacked.zoneGeometries[4].taperLeftDeg, 4);
+    assert.equal(stacked.zoneGeometries[4].baseLeft, stacked.zoneGeometries[3].topLeft);
+    assert.equal(stacked.zoneGeometries[5].baseLeft, stacked.zoneGeometries[4].topLeft);
 
     // Serialize + XML export includes taperGroups
     const serialized = serializeBuildingForSave(stacked);
@@ -478,6 +478,6 @@ describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () 
     // Removing a Taper Set cleanly clears zone references
     const afterRemove = store.removeTaperGroup('tg-b2', 'set-steep');
     assert.equal(afterRemove.taperGroups.length, 1);
-    assert.equal(afterRemove.zones[4].taperGroupId, null);
+    assert.equal(afterRemove.zones[4].taperGroupKey, null);
   });
 });

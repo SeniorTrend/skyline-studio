@@ -20,50 +20,50 @@ export function createGeneralTabController({
   inputWidthNum,
   btnSiteWidthLock,
   inputXNum,
-  getCurrentBuildingId,
+  getCurrentBuildingKey,
   callbacks,
 }) {
   let lastSiteWidthLocked = true;
   inputName.addEventListener('input', () => {
-    if (!getCurrentBuildingId()) return;
+    if (!getCurrentBuildingKey()) return;
     callbacks.onUpdate({ name: inputName.value, hasCustomName: true, userEdited: true }, { keepTitleSynced: true });
   });
   inputName.addEventListener('blur', () => callbacks.onSync());
 
   btnRerollName.addEventListener('click', () => {
-    if (getCurrentBuildingId()) callbacks.onRerollName();
+    if (getCurrentBuildingKey()) callbacks.onRerollName();
   });
 
   btnLayerFg.addEventListener('click', () => {
-    if (getCurrentBuildingId()) callbacks.onUpdate({ layer: 'foreground' });
+    if (getCurrentBuildingKey()) callbacks.onUpdate({ layer: 'foreground' });
   });
   btnLayerBg.addEventListener('click', () => {
-    if (getCurrentBuildingId()) callbacks.onUpdate({ layer: 'background' });
+    if (getCurrentBuildingKey()) callbacks.onUpdate({ layer: 'background' });
   });
 
   inputWidthRange.addEventListener('input', () => {
     const val = Number(inputWidthRange.value);
-    if (getCurrentBuildingId() && Number.isFinite(val)) {
+    if (getCurrentBuildingKey() && Number.isFinite(val)) {
       inputWidthNum.value = String(val);
       callbacks.onUpdate({ width: val });
     }
   });
   inputWidthNum.addEventListener('input', () => {
     const val = Number(inputWidthNum.value);
-    if (getCurrentBuildingId() && Number.isFinite(val)) callbacks.onUpdate({ width: val });
+    if (getCurrentBuildingKey() && Number.isFinite(val)) callbacks.onUpdate({ width: val });
   });
   inputWidthNum.addEventListener('blur', () => callbacks.onSync());
 
   if (btnSiteWidthLock) {
     btnSiteWidthLock.addEventListener('click', () => {
-      if (!getCurrentBuildingId()) return;
+      if (!getCurrentBuildingKey()) return;
       callbacks.onUpdate({ siteWidthLocked: !lastSiteWidthLocked });
     });
   }
 
   inputXNum.addEventListener('input', () => {
     const val = Number(inputXNum.value);
-    if (getCurrentBuildingId() && Number.isFinite(val)) callbacks.onUpdate({ x: val });
+    if (getCurrentBuildingKey() && Number.isFinite(val)) callbacks.onUpdate({ x: val });
   });
   inputXNum.addEventListener('blur', () => callbacks.onSync());
 

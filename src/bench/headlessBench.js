@@ -26,7 +26,7 @@ export function buildNextBenchBuildingSpec(index, { layers = 5, perLayer = 100, 
   const x = roundTo(slotInLayer * stepX + layerJitter + rng() * 14, 1);
   const width = roundTo(24 + rng() * 38, 1);
   const height = roundTo(60 + rng() * 340, 1);
-  const tone = DAYTIME_TONES[Math.floor(rng() * DAYTIME_TONES.length)].id;
+  const tone = DAYTIME_TONES[Math.floor(rng() * DAYTIME_TONES.length)].key;
 
   return {
     name: `Bench L${layerIdx}-${slotInLayer + 1}`,

@@ -36,7 +36,7 @@ export function createQuickTourController({ getSteps, onFinish = null } = {}) {
   let steps = [];
   let index = 0;
   let active = false;
-  let rafId = null;
+  let frameRequest = null;
   let previouslyFocused = null;
 
   function resolveTarget(step) {
@@ -118,9 +118,9 @@ export function createQuickTourController({ getSteps, onFinish = null } = {}) {
     btnPrev.disabled = index === 0;
     btnNext.textContent = index === steps.length - 1 ? 'Finish' : 'Next';
 
-    if (rafId !== null) cancelAnimationFrame(rafId);
-    rafId = requestAnimationFrame(() => {
-      rafId = null;
+    if (frameRequest !== null) cancelAnimationFrame(frameRequest);
+    frameRequest = requestAnimationFrame(() => {
+      frameRequest = null;
       if (!active) return;
       positionStep();
       btnNext.focus();
@@ -139,9 +139,9 @@ export function createQuickTourController({ getSteps, onFinish = null } = {}) {
 
   function close(completed = false) {
     if (!active) return;
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
+    if (frameRequest !== null) {
+      cancelAnimationFrame(frameRequest);
+      frameRequest = null;
     }
     active = false;
     layer.hidden = true;

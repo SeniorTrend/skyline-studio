@@ -51,7 +51,7 @@ function createMockCtx(fillRectCalls = []) {
 
 describe('renderer handles', () => {
   test('hitTestHandles finds roof, side width, and conditional lobby handles', () => {
-    const withLobby = makeBuilding({ id: 'h-1' });
+    const withLobby = makeBuilding({ key: 'h-1' });
     const cam = createCamera(1280, 720);
     const handles = getBuildingHandles(withLobby, cam);
 
@@ -61,8 +61,8 @@ describe('renderer handles', () => {
     assert.equal(hitTestHandles(withLobby, cam, handles.lobby.x, handles.lobby.y)?.kind, 'resize-lobby');
 
     const withoutLobby = makeBuilding({
-      id: 'h-2',
-      zones: [{ id: 'z1', kind: 'occupied', floors: 30, floorHeight: 4.0 }],
+      key: 'h-2',
+      zones: [{ key: 'z1', kind: 'occupied', floors: 30, floorHeight: 4.0 }],
     });
     assert.equal(getBuildingHandles(withoutLobby, cam).lobby, null);
   });
@@ -105,9 +105,9 @@ describe('multi-layer renderer & layer cache pool', () => {
   test('renderSkyline renders 5 layers in back-to-front order in both single and per-layer modes without DOM', () => {
     const cam = createCamera(1280, 720);
     const buildings = [
-      makeBuilding({ id: 'b4', x: 300, width: 40, height: 150, layer: 'layer-4' }),
-      makeBuilding({ id: 'b0', x: 100, width: 40, height: 150, layer: 'layer-0' }),
-      makeBuilding({ id: 'b2', x: 200, width: 40, height: 150, layer: 'layer-2' }),
+      makeBuilding({ key: 'b4', x: 300, width: 40, height: 150, layer: 'layer-4' }),
+      makeBuilding({ key: 'b0', x: 100, width: 40, height: 150, layer: 'layer-0' }),
+      makeBuilding({ key: 'b2', x: 200, width: 40, height: 150, layer: 'layer-2' }),
     ];
 
     for (const mode of ['single', 'per-layer']) {

@@ -69,13 +69,13 @@ window.addEventListener(
 // 2. Ribbon Tabs & Collapse
 // ---------------------------------------------------------------------------
 
-function setRibbonTab(tabId) {
+function setRibbonTab(tabKey) {
   closeFileStartMenu();
   for (const btn of tabBtns) {
-    btn.setAttribute('aria-selected', String(btn.dataset.ribbonTab === tabId));
+    btn.setAttribute('aria-selected', String(btn.dataset.ribbonTab === tabKey));
   }
   for (const pane of panes) {
-    pane.hidden = pane.dataset.ribbonPane !== tabId;
+    pane.hidden = pane.dataset.ribbonPane !== tabKey;
   }
   if (chromeEl.classList.contains('is-collapsed')) {
     chromeEl.classList.remove('is-collapsed');
@@ -231,10 +231,10 @@ const rBldgX = document.getElementById('r-bldg-x');
 const rBldgBhH = document.getElementById('r-bldg-bh-h');
 const rBldgBhW = document.getElementById('r-bldg-bh-w');
 
-function bindMirrorInput(ribbonEl, editorId, eventName = 'input') {
+function bindMirrorInput(ribbonEl, editorKey, eventName = 'input') {
   if (!ribbonEl) return;
   ribbonEl.addEventListener(eventName, () => {
-    const dest = document.getElementById(editorId);
+    const dest = document.getElementById(editorKey);
     if (!dest) return;
     dest.value = ribbonEl.value;
     dest.dispatchEvent(new Event('input', { bubbles: true }));
@@ -278,13 +278,13 @@ if (ribbonSwatchesEl) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'tone-swatch';
-    btn.dataset.ribbonTone = tone.id;
+    btn.dataset.ribbonTone = tone.key;
     btn.style.background = `linear-gradient(135deg, ${tone.fill} 0%, ${tone.sideShade} 100%)`;
     btn.setAttribute('aria-label', `${tone.label} facade tone`);
     btn.dataset.tipTitle = tone.label;
     btn.dataset.tipDesc = `Apply the ${tone.label} daytime architectural facade tone to the selected tower.`;
     btn.addEventListener('click', () => {
-      const target = document.querySelector(`#tone-swatches .tone-swatch[data-tone="${tone.id}"]`);
+      const target = document.querySelector(`#tone-swatches .tone-swatch[data-tone="${tone.key}"]`);
       if (target) target.click();
     });
     ribbonSwatchesEl.appendChild(btn);
@@ -306,8 +306,8 @@ function pushRibbonGenToSidebar() {
     [rGenMax, 'input-rand-max-h'],
     [rGenSeed, 'input-rand-seed'],
   ];
-  for (const [src, targetId] of map) {
-    const dest = document.getElementById(targetId);
+  for (const [src, targetKey] of map) {
+    const dest = document.getElementById(targetKey);
     if (src && dest) {
       dest.value = src.value;
       dest.dispatchEvent(new Event('input', { bubbles: true }));
@@ -324,8 +324,8 @@ function pullSidebarGenToRibbon() {
     ['input-rand-max-h', rGenMax],
     ['input-rand-seed', rGenSeed],
   ];
-  for (const [srcId, dest] of map) {
-    const src = document.getElementById(srcId);
+  for (const [srcKey, dest] of map) {
+    const src = document.getElementById(srcKey);
     if (src && dest && !dest.matches(':focus')) {
       dest.value = src.value;
     }
@@ -400,7 +400,7 @@ window.addEventListener('keydown', (e) => {
 // 5. Mirror Selection, Building Editor Values, Count & Active States
 // ---------------------------------------------------------------------------
 
-const selectionDependentIds = [
+const selectionDependentKeys = [
   'r-clip-cut',
   'r-clip-copy',
   'r-home-dup',
@@ -427,18 +427,15 @@ const selectionDependentIds = [
   'r-bldg-bh-right',
 ];
 
-function syncMirrorField(editorId, ribbonEl) {
-  const src = document.getElementById(editorId);
+function syncMirrorField(editorKey, ribbonEl) {
+  const src = document.getElementById(editorKey);
   if (src && ribbonEl && document.activeElement !== ribbonEl) {
     ribbonEl.value = src.value;
   }
 }
 
-function syncRibbonMirrorState() {
-  const editorSec = document.getElementById('editor-section');
-  const hasSelection = Boolean(editorSec && !editorSec.hidden);
-
-  for (const id of selectionDependentIds) {
+function syncSelectionControls(hasSelection) {
+  for (const id of selectionDependentKeys) {
     const el = document.getElementById(id);
     if (el) el.disabled = !hasSelection;
   }
@@ -467,7 +464,9 @@ function syncRibbonMirrorState() {
     document.getElementById('r-bldg-reroll')?.classList.remove('is-custom-name-warn');
     document.getElementById('r-home-reroll')?.classList.remove('is-custom-name-warn');
   }
+}
 
+function syncPanelAndHistoryControls(hasSelection) {
   // Sync Home -> Panels -> Mode label from real per-window Dock/Float state
   if (btnHomeLayout && window.__skylineGetPanelsModeLabel) {
     const labelSpan = btnHomeLayout.querySelector('span:not([data-icon])');
@@ -515,15 +514,22 @@ function syncRibbonMirrorState() {
     if (uBtn) uBtn.disabled = !tl.canUndo();
     if (rBtn) rBtn.disabled = !tl.canRedo();
   }
+}
+
+function syncRibbonMirrorState() {
+  const editorSec = document.getElementById('editor-section');
+  const hasSelection = Boolean(editorSec && !editorSec.hidden);
+
+  syncSelectionControls(hasSelection);
+
+  syncPanelAndHistoryControls(hasSelection);
 
   const titleEl = document.getElementById('editor-title');
   const roofMetric = document.getElementById('info-roof')?.textContent?.trim();
   if (statusSelection) {
-    statusSelection.textContent = hasSelection
-      ? roofMetric && roofMetric !== '—'
-        ? `${titleEl?.textContent || 'Building'} · ${roofMetric}`
-        : `${titleEl?.textContent || 'Building'}`
-      : 'No selection';
+    const title = titleEl?.textContent || 'Building';
+    const suffix = roofMetric && roofMetric !== '—' ? ` · ${roofMetric}` : '';
+    statusSelection.textContent = hasSelection ? title + suffix : 'No selection';
   }
 
   const countText = document.getElementById('building-count')?.textContent || '';

@@ -57,7 +57,7 @@ export function createBuildingEditorController({
   btnAddMech,
   selectAddZoneKind,
   zonesListEl,
-  getHighlightedZoneId,
+  getHighlightedZoneKey,
   getZonePositionMode,
   btnDuplicate,
   btnRemove,
@@ -65,10 +65,10 @@ export function createBuildingEditorController({
   btnExpand,
   callbacks,
 }) {
-  let currentBuildingId = null;
+  let currentBuildingKey = null;
   let activeTab = 'general';
 
-  const getCurrentBuildingId = () => currentBuildingId;
+  const getCurrentBuildingKey = () => currentBuildingKey;
 
   const generalTab = createGeneralTabController({
     inputName,
@@ -85,7 +85,7 @@ export function createBuildingEditorController({
     inputWidthNum,
     btnSiteWidthLock,
     inputXNum,
-    getCurrentBuildingId,
+    getCurrentBuildingKey,
     callbacks,
   });
 
@@ -119,8 +119,8 @@ export function createBuildingEditorController({
     btnAddMech,
     selectAddZoneKind,
     zonesListEl,
-    getCurrentBuildingId,
-    getHighlightedZoneId,
+    getCurrentBuildingKey,
+    getHighlightedZoneKey,
     getZonePositionMode,
     callbacks,
   });
@@ -130,7 +130,7 @@ export function createBuildingEditorController({
     inputCustomTone,
     customToneHexEl,
     customToneClampedEl,
-    getCurrentBuildingId,
+    getCurrentBuildingKey,
     callbacks,
   });
 
@@ -158,16 +158,16 @@ export function createBuildingEditorController({
   if (tabButtons.length > 0) setActiveTab('general');
 
   btnDuplicate.addEventListener('click', () => {
-    if (currentBuildingId) callbacks.onDuplicate();
+    if (currentBuildingKey) callbacks.onDuplicate();
   });
   btnRemove.addEventListener('click', () => {
-    if (currentBuildingId) callbacks.onRemove();
+    if (currentBuildingKey) callbacks.onRemove();
   });
   btnClose.addEventListener('click', () => callbacks.onRequestClose());
   btnExpand.addEventListener('click', () => callbacks.onToggleExpand());
 
   function render(selected) {
-    currentBuildingId = selected ? selected.id : null;
+    currentBuildingKey = selected ? selected.key : null;
     if (!selected) {
       titleEl.textContent = 'Building Editor';
       editorSection.hidden = true;

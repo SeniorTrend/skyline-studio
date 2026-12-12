@@ -57,10 +57,10 @@ src/
 ```
 
 ### Geometry Envelope Contract (Setbacks & Sky-Garden Cutout Readiness)
-- Every `zoneMetrics` entry precomputes `{ xLeft, xRight, width, segments, voids }` via `resolveZoneHorizontalEnvelope()` in `src/buildingGeometry.js`, and every `floor` entry carries `{ xLeft, xRight, width }`.
+- Every `zoneGeometries` entry precomputes `{ xLeft, xRight, width, segments, voids }` via `resolveZoneHorizontalEnvelope()` in `src/buildingGeometry.js`, and every `floor` entry carries `{ xLeft, xRight, width }`.
 - **Per-zone setbacks** modify `xLeft`/`xRight`/`width` inside `resolveZoneHorizontalEnvelope()`.
 - **Open-air sky-garden cutouts** carve `voids` out of `[xLeft, xRight]` and emit the remaining solid `segments: [{ xLeft, xRight, width }]`.
-- `getBulkheadRect()` anchors to the topmost `zoneMetrics` envelope, and `hitTestBuildings()` tests against per-zone `segments`. Renderer, handles, and UI MUST consume these precomputed envelopes rather than assuming every zone spans `[building.x, building.x + building.width]`.
+- `getBulkheadRect()` anchors to the topmost `zoneGeometries` envelope, and `hitTestBuildings()` tests against per-zone `segments`. Renderer, handles, and UI MUST consume these precomputed envelopes rather than assuming every zone spans `[building.x, building.x + building.width]`.
 
 ### Modularity Rules
 1. **Single Source of Truth for Limits & Defaults:** Never hardcode domain limits (`MIN_WIDTH`, `MAX_BUILDING_HEIGHT`, `MECH_DEFAULTS`, `CAMERA_LIMITS`, `RANDOM_DEFAULTS`) inside UI or storage files. Import from `src/constants.js` or `src/buildingSchema.js` and reuse `normalizeRandomConfig()`.
@@ -185,3 +185,8 @@ src/
   - Agents MUST NOT force-push, rewrite `main` history, or push to a remote unless explicitly asked by the user.
   - Parallel agents MUST isolate work in separate branches/worktrees matching their assigned file ownership and pass local verification gates before handing off.
 
+
+### Naming and conditional expressions
+- Use `key` for persistent entity identity and qualified names such as `buildingKey` for local lookups. Use `reference` for external or cross-document relationships. Reserve `accession` for published assets only. Revisions retain the accession. Independently published forks receive their own. Never assign one to unpublished work.
+- Avoid all casings of `id` in application names. Preserve platform APIs, HTML attributes and existing storage and interchange formats. Translate persisted fields at the boundary.
+- A ternary should express one self-contained choice between two values. Use explicit branches or named helpers for nested choices, chains or side effects.

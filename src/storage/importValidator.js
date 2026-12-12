@@ -1,3 +1,4 @@
+import { readIdentityFields } from './identityFields.js';
 // Strict savefile & workspace import validator distinguishing empty, truncated, invalid,
 // and unrecognized file standards.
 
@@ -60,7 +61,7 @@ export function validateImportText(rawText) {
 
   let parsed;
   try {
-    parsed = JSON.parse(trimmed);
+    parsed = readIdentityFields(JSON.parse(trimmed));
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
     if (looksTruncatedJson(trimmed, errMsg)) {

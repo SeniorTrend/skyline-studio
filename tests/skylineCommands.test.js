@@ -18,25 +18,25 @@ describe('headless skylineCommands', () => {
     assert.ok(added.building);
     assert.equal(store.getAll().length, 1);
 
-    const dup = commands.duplicateBuilding(added.building.id, rng);
+    const dup = commands.duplicateBuilding(added.building.key, rng);
     assert.equal(dup.ok, true);
-    assert.notEqual(dup.building.id, added.building.id);
+    assert.notEqual(dup.building.key, added.building.key);
     assert.notEqual(dup.building.name, added.building.name);
     assert.equal(store.getAll().length, 2);
 
     const oldName = dup.building.name;
-    const renamed = commands.rerollBuildingName(dup.building.id, rng);
+    const renamed = commands.rerollBuildingName(dup.building.key, rng);
     assert.notEqual(renamed.name, oldName);
 
-    const removed = commands.removeBuilding(dup.building.id);
+    const removed = commands.removeBuilding(dup.building.key);
     assert.equal(removed.ok, true);
     assert.equal(store.getAll().length, 1);
   });
 
   test('tracks per-building and global zone inheritance memory across buildings', () => {
     const store = createBuildingStore([
-      { id: 'b1', name: 'Tower A', x: 100, width: 50, height: 120 },
-      { id: 'b2', name: 'Tower B', x: 200, width: 50, height: 120 },
+      { key: 'b1', name: 'Tower A', x: 100, width: 50, height: 120 },
+      { key: 'b2', name: 'Tower B', x: 200, width: 50, height: 120 },
     ]);
     const uiPrefs = createUiPrefsStore(createMockStorage());
     const commands = createSkylineCommands({ store, uiPrefs });
@@ -44,13 +44,13 @@ describe('headless skylineCommands', () => {
     // Edit mechanical template on b1
     const res1 = commands.addInheritedZone('b1', 'mechanical');
     assert.ok(res1.zone);
-    const updatedB1 = store.updateZone('b1', res1.zone.id, {
+    const updatedB1 = store.updateZone('b1', res1.zone.key, {
       floors: 3,
       floorHeight: 5.0,
       mechStyle: 'bar',
       barWidthRatio: 0.76,
     });
-    const editedMech = updatedB1.zones.find((z) => z.id === res1.zone.id);
+    const editedMech = updatedB1.zones.find((z) => z.key === res1.zone.key);
     commands.rememberZoneTemplate('b1', editedMech);
 
     // Adding mechanical zone to b2 inherits b1's global template
@@ -89,7 +89,7 @@ describe('headless skylineCommands', () => {
 
   test('internal clipboard supports copy, cut, and paste with cursor placement and unique naming', () => {
     const store = createBuildingStore([
-      { id: 'b1', name: 'Meridian Tower', x: 100, width: 44, height: 180, tone: 'deep-cobalt' },
+      { key: 'b1', name: 'Meridian Tower', x: 100, width: 44, height: 180, tone: 'deep-cobalt' },
     ]);
     const uiPrefs = createUiPrefsStore(createMockStorage());
     const commands = createSkylineCommands({ store, uiPrefs });

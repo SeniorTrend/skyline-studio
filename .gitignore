@@ -17,3 +17,7 @@ CLAUDE.md
 .mcp.json
 /docs/agents/
 /docs/superpowers/
+
+# Local code review notes
+/CODE_REVIEW_REPORT.md
+/code_review_report.md

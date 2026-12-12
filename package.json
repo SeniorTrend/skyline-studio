@@ -2,6 +2,7 @@
   "name": "skyline-studio",
   "version": "0.8.1",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "description": "Skyline Studio — 1:1 metric architectural skyline editor (up to 1 km) with multi-zone towers, mechanical floors, dark mode, seeded generation, and browser savefiles.",
   "scripts": {

@@ -1,5 +1,6 @@
 // Unit tests for v0.8.1 Visual Export (1:1 SVG) & Drafting Tools (Tape Measure + Reference Underlay).
 
+import fs from 'node:fs';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -75,7 +76,16 @@ describe('v0.8.1 Visual Export & Drafting Tools', () => {
 
   test('About license notice and concise changelog standards', () => {
     assert.ok(COPYRIGHT_NOTICE.includes('SeniorTrend') && COPYRIGHT_NOTICE.includes('2026'));
-    assert.ok(LICENSE_TEXT.includes('SeniorTrend') && LICENSE_TEXT.includes('All Rights Reserved'));
+    assert.ok(LICENSE_TEXT.includes('GNU AFFERO GENERAL PUBLIC LICENSE'));
+    assert.ok(LICENSE_TEXT.includes('Version 3'));
+    assert.ok(LICENSE_TEXT.includes('Section 7(b)'));
+    assert.ok(LICENSE_TEXT.includes('Section 7(c)'));
+    assert.ok(LICENSE_TEXT.includes('Section 7(e)'));
+    assert.ok(LICENSE_TEXT.includes('SeniorTrend'));
+    const diskNotice = fs.readFileSync(new URL('../NOTICE', import.meta.url), 'utf8').trim();
+    const diskLicense = fs.readFileSync(new URL('../LICENSE', import.meta.url), 'utf8').trim();
+    assert.ok(LICENSE_TEXT.includes(diskNotice));
+    assert.ok(LICENSE_TEXT.includes(diskLicense));
     for (const entry of CHANGELOG_ENTRIES) {
       for (const item of entry.items) {
         assert.ok(

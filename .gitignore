@@ -5,3 +5,15 @@ coverage/
 *.log
 .env
 .env.*
+
+# Local agent instructions, tools and planning documents
+AGENTS.md
+GEMINI.md
+CLAUDE.md
+.agents/
+.codex/
+.claude/
+.gemini/
+.mcp.json
+/docs/agents/
+/docs/superpowers/

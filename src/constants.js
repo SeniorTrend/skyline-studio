@@ -1,7 +1,7 @@
 // @ts-check
 // Centralized application constants, geometric limits, camera limits, and randomization defaults.
 
-export const APP_VERSION = '0.8.1';
+export const APP_VERSION = '0.8.2';
 
 export const ZONE_KINDS = Object.freeze(['lobby', 'occupied', 'mechanical']);
 export const ZONE_DIVIDER_MODES = Object.freeze(['none', 'top', 'bottom', 'both']);

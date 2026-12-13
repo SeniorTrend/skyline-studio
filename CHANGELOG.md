@@ -2,6 +2,13 @@
 
 All notable changes to **Skyline Studio** are documented here.
 
+## v0.8.2 (2026-12-13)
+- **Independent zone inheritance** — In Settings, choose separately whether new zones inherit setbacks and taper angles. Saved zones stay unchanged.
+- **Mechanical floors** — With taper inheritance on, new mechanical zones continue both angles from the zone below.
+- **Optional overhangs** — Enable inherited overhangs to repeat wider or offset zones within site and bearing limits.
+- **Classic and Ribbon** — Narrow panels prioritize building names. Switching saves keeps undo history with the right skyline.
+- **Classic View menu** — Clicking the View label or icon a second time now closes the menu reliably.
+
 ## v0.8.1 (2026-12-12)
 - **Left/Right Mass Tapering:** Independent L/R zone angles (`-25°` to `+45°`) with Lower/Upper widths, `4 m` pinch guard, and bearing checks.
 - **Taper Sets & Flush Join:** Reusable Taper Sets (`Angle` or `Fit Top Width`) with `Follow Below` and Lobby include/exclude controls.

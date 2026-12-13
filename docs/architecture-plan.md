@@ -86,7 +86,7 @@ Apply the relevant checks during each extraction. Use this final pass to catch r
 - [x] Exercise editing, undo, redo, savefile switching, autosave and export round trips together.
 - [x] Confirm scene changes invalidate the cache, overlay changes reuse it and idle views schedule no continuous rendering with diagnostics off.
 - [x] Compare benchmark results with the baseline. Investigate regressions before adding another cache.
-- [ ] Confirm a hosted CI run passes `npm test`, `npm run lint -- --max-warnings=0` and `npm run typecheck`. All three steps are configured in [CI](../.github/workflows/ci.yml) and passed locally.
+- [x] Confirm a hosted CI run passes `npm test`, `npm run lint -- --max-warnings=0` and `npm run typecheck`. All three steps are configured in [CI](../.github/workflows/ci.yml) and passed locally.
 - [x] Check real pointer gestures, dialog focus, storage after reload and console errors on both `/` and `/ribbon.html`.
 
 **Scope boundary** — Leave new editing workflows, save format revisions and simulation for separate decisions. The core uses plain data, small functions and explicit dependencies. An entity-component-system framework is unnecessary for this work.

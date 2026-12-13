@@ -56,3 +56,8 @@ describe('uiPrefs store', () => {
     assert.equal(reloaded.get().windows.editor.height, 620);
   });
 });
+
+test('unset panel dimensions stay automatic and zero is clamped to the minimum', () => {
+  assert.deepEqual(clampPanelSize({ width: null }), { width: null, height: null });
+  assert.equal(clampPanelSize({ height: 0 }).height, PANEL_SIZE_LIMITS.MIN_HEIGHT);
+});

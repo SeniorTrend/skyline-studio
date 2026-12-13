@@ -5,7 +5,7 @@
 // so future per-zone setbacks and open-air sky-garden cutouts plug in without changing
 // renderer, handle, or hit-test contracts.
 
-import { clamp, roundTo } from './math.js';
+import { clamp, normalizeZoneOffset, roundTo } from './math.js';
 import { BUILDING_LAYERS, INTERNAL_BUILDING_LAYERS, LIMITS } from './constants.js';
 
 /** @param {never} group @returns {never} */
@@ -53,13 +53,7 @@ export function resolveZoneHorizontalEnvelope(zone, { baseX = 0, baseWidth = 0 }
       ? Number(zone.width)
       : siteWidth;
   const width = roundTo(clamp(rawZoneWidth, 0, siteWidth), 2);
-  const offsetRatio = clamp(
-    zone && zone.offsetRatio !== undefined && zone.offsetRatio !== null && Number.isFinite(Number(zone.offsetRatio))
-      ? Number(zone.offsetRatio)
-      : 0.5,
-    0,
-    1
-  );
+  const offsetRatio = normalizeZoneOffset(zone?.offsetRatio);
   const slack = Math.max(0, siteWidth - width);
   const xLeft = roundTo(baseX + slack * offsetRatio, 2);
   const xRight = roundTo(xLeft + width, 2);

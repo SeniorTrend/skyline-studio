@@ -36,7 +36,7 @@ function canvasFixture(t, overrides = {}) {
     canvas.dispatchEvent(Object.assign(event, { pointerId, button: 0, clientX: x + 10, clientY: y + 20, ...extra }));
     return event;
   };
-  return { send, getCamera: () => camera, controller, captures, selections };
+  return { canvas, send, getCamera: () => camera, controller, captures, selections };
 }
 
 describe('camera gestures in the editor', () => {
@@ -134,4 +134,14 @@ test('canvas shortcuts yield to dialogs and already handled keys', t => {
   keydown('Escape');
   assert.deepEqual(selections, [null]);
   assert.deepEqual(zoomSteps, [0.2]);
+});
+
+test('hover cursor distinguishes sky, another building and the selected building', t => {
+  let hit = null;
+  const { canvas, send } = canvasFixture(t, { store: { getByKey: () => null, hitTest: () => hit } });
+  for (const [building, cursor] of [[null, 'grab'], [{ key: 'other' }, 'pointer'], [{ key: 'selected' }, 'move']]) {
+    hit = building;
+    send('pointermove', 1, 220, 180);
+    assert.equal(canvas.style.cursor, cursor);
+  }
 });

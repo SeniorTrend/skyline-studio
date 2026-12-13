@@ -146,3 +146,18 @@ test('history for an older snapshot of the same file cannot overwrite the last s
   assert.equal(session.canUndo(), false);
   assert.equal(store.getByKey('one').x, 40);
 });
+
+test('failed history reads report the error and keep the loaded skyline usable', async t => {
+  const { workspace, store, first } = setup();
+  const errors = [];
+  const session = createWorkspaceSession({
+    workspace, store, getConfig: createDefaultConfig,
+    onError: message => errors.push(message),
+    historyStorage: { async load() { throw new Error('Storage unavailable'); } },
+  });
+  t.after(session.destroy);
+  await session.load(first);
+  assert.deepEqual(errors, ['Could not restore undo history.']);
+  assert.equal(store.getByKey('one').x, 40);
+  assert.equal(session.canUndo(), false);
+});

@@ -116,3 +116,32 @@ describe('Inheritance by zone kind', () => {
     }
   });
 });
+
+import { normalizeZone, normalizeBulkhead, normalizeTaperGroup, resolveInheritedZoneWidthAndAlign } from '../src/buildingSchema.js';
+import { resolveZoneHorizontalEnvelope } from '../src/buildingGeometry.js';
+
+test('missing offsets center a zone while explicit zero stays left across normalization and inheritance', () => {
+  for (const [offsetRatio, expected] of [[null, 0.5], [undefined, 0.5], [NaN, 0.5], [0, 0], ['0.25', 0.25]]) {
+    const zone = { width: 40, offsetRatio };
+    assert.equal(normalizeZone(zone).offsetRatio, expected);
+    assert.equal(resolveZoneHorizontalEnvelope(zone, { baseWidth: 80 }).xLeft, 40 * expected);
+    const placement = resolveInheritedZoneWidthAndAlign({
+      building: { width: 80 }, lastCreatedZone: zone, allowOverhangs: true,
+    });
+    assert.equal(placement.offsetRatio, expected);
+  }
+});
+
+test('blank taper and crown inputs retain defaults while explicit zero overrides them', () => {
+  const crown = integratedFloors => normalizeBulkhead(
+    { integrateEquilateral: true, integratedFloors }, 80, 200, { floors: 20, floorHeight: 4 }
+  );
+  for (const blank of [null, undefined, '', 'invalid']) {
+    const group = normalizeTaperGroup({ taperLeftDeg: blank, targetTopWidth: blank });
+    assert.equal(group.taperLeftDeg, 1);
+    assert.equal(group.targetTopWidth, 24);
+    assert.ok(crown(blank).integratedFloors > 0);
+  }
+  assert.equal(crown(0).integratedFloors, 0);
+  assert.equal(normalizeTaperGroup({ taperLeftDeg: 0 }).taperLeftDeg, 0);
+});

@@ -33,7 +33,7 @@ export function mountViewMenu({
 
   scope.listen(document, 'pointerdown', (e) => {
     if (!viewMenuEl || viewMenuEl.hidden) return;
-    if (e.target instanceof Node && !viewMenuEl.contains(e.target) && e.target !== btnViewMenu) closeViewMenu();
+    if (e.target instanceof Node && !viewMenuEl.contains(e.target) && !btnViewMenu?.contains(e.target)) closeViewMenu();
   });
   scope.listen(window,
     'keydown',

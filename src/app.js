@@ -334,7 +334,7 @@ function beforeSwitch() {
 function loadSaveIntoRuntime(save) {
   drafting.resetDocument();
   commands.clearZoneMemory();
-  session.load(save);
+  session.load(save).catch(() => announce('Could not load the skyline.'));
   randomConfig = { ...save.config.randomConfig };
   generatorUI.syncFromConfig(randomConfig);
   selection.buildingKey = null;
@@ -719,7 +719,7 @@ const tabNavigation = bindTablistArrowNav(document);
 
 filesUI.render(workspaceStorage.getWorkspace(), 'Autosaved');
 
-session.load(initialSave);
+session.load(initialSave).catch(() => announce('Could not load the skyline.'));
 generatorUI.syncFromConfig(randomConfig);
 updateCompassHud();
 syncFpsHud();

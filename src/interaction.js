@@ -91,8 +91,11 @@ export function createInteractionController(canvas, deps) {
       hoveredBuildingKey = nextHover;
       deps.onRender();
     }
-    const hoverCursor = hit?.key === selectedBuildingKey ? 'move' : 'pointer';
-    canvas.style.cursor = hit ? hoverCursor : 'grab';
+    if (!hit) {
+      canvas.style.cursor = 'grab';
+      return;
+    }
+    canvas.style.cursor = hit.key === selectedBuildingKey ? 'move' : 'pointer';
   }
 
   /**

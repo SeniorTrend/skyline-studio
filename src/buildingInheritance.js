@@ -2,7 +2,7 @@
 // A new zone may inherit values. Normalizing a saved zone never consults these rules.
 /** @import * as Domain from './types/domain.js' */
 import { LIMITS, MECH_STYLES, ZONE_DIVIDER_MODES } from './constants.js';
-import { clamp, roundTo } from './math.js';
+import { clamp, normalizeZoneOffset, roundTo } from './math.js';
 import { MECH_DEFAULTS } from './buildingDefaults.js';
 
 /**
@@ -96,10 +96,7 @@ export function resolveInheritedZoneWidthAndAlign({
     source && source.width !== undefined && source.width !== null && Number.isFinite(Number(source.width))
       ? Number(source.width)
       : capWidth;
-  const rawOffset =
-    source && source.offsetRatio !== undefined && source.offsetRatio !== null && Number.isFinite(Number(source.offsetRatio))
-      ? clamp(Number(source.offsetRatio), 0, 1)
-      : 0.5;
+  const rawOffset = normalizeZoneOffset(source?.offsetRatio);
 
   // Explicit overhangs repeat site-relative placement. The geometry solver
   // still enforces structural bearing and the site boundaries.

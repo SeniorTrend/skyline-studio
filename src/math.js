@@ -3,6 +3,14 @@
 
 import { RANDOM_DEFAULTS } from './constants.js';
 
+/** Missing placement centers the zone. Zero anchors it on the left.
+ * @param {unknown} value
+ */
+export function normalizeZoneOffset(value) {
+  const offset = Number(value ?? 0.5);
+  return Number.isFinite(offset) ? clamp(offset, 0, 1) : 0.5;
+}
+
 /**
  * @param {number} value
  * @param {number} min

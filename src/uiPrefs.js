@@ -18,7 +18,7 @@ export const PANEL_SIZE_LIMITS = Object.freeze({
 export function clampPanelSize({ width = null, height = null } = {}) {
   /** @param {number | null} val @param {number} min @param {number} max */
   const clampDim = (val, min, max) => {
-    if (val === null || val === undefined || !Number.isFinite(Number(val))) return null;
+    if (val === null || !Number.isFinite(Number(val))) return null;
     return Math.round(Math.min(max, Math.max(min, Number(val))));
   };
   return {

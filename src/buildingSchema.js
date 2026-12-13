@@ -17,7 +17,7 @@ import {
   ZONE_KINDS,
 } from './constants.js';
 import { clampArchitecturalColor, DAYTIME_TONES, isCustomHexTone } from './palettes.js';
-import { clamp, roundTo } from './math.js';
+import { clamp, normalizeZoneOffset, roundTo } from './math.js';
 import { computeBuildingFloors } from './buildingGeometry.js';
 
 /** @param {unknown} raw */
@@ -54,6 +54,12 @@ export function getNextMechanicalZoneLabel(zones) {
   return mechCount === 0 ? 'Mechanical' : `Mechanical ${mechCount + 1}`;
 }
 
+// Saved numeric fields may be blank or contain numbers encoded as strings.
+/** @param {unknown} value */
+function hasNumericInput(value) {
+  return value != null && value !== '' && Number.isFinite(Number(value));
+}
+
 /**
  * @param {Domain.TaperInput} raw
  * @returns {Domain.TaperGroup}
@@ -63,19 +69,16 @@ export function normalizeTaperGroup(raw, index = 0) {
   const symmetric = raw?.symmetric !== false;
   const rawLeft = raw?.taperLeftDeg;
   const taperLeftDeg =
-    rawLeft !== undefined && rawLeft !== null && rawLeft !== '' && Number.isFinite(Number(rawLeft))
+    hasNumericInput(rawLeft)
       ? roundTo(clamp(Number(rawLeft), LIMITS.MIN_TAPER_DEG, LIMITS.MAX_TAPER_DEG), 1)
       : 1;
   const rawRight = raw?.taperRightDeg;
-  const rightValid = rawRight != null && rawRight !== '' && Number.isFinite(Number(rawRight));
+  const rightValid = hasNumericInput(rawRight);
   const right = rightValid ? roundTo(clamp(Number(rawRight), LIMITS.MIN_TAPER_DEG, LIMITS.MAX_TAPER_DEG), 1) : 1;
   const taperRightDeg = symmetric ? taperLeftDeg : right;
   const rawTargetTop = raw?.targetTopWidth;
   const targetTopWidth =
-    rawTargetTop !== undefined &&
-    rawTargetTop !== null &&
-    rawTargetTop !== '' &&
-    Number.isFinite(Number(rawTargetTop))
+    hasNumericInput(rawTargetTop)
       ? roundTo(clamp(Number(rawTargetTop), LIMITS.MIN_ZONE_TOP_WIDTH, LIMITS.MAX_WIDTH), 1)
       : 24;
   const fallbackName = `Set ${String.fromCharCode(65 + (index % 26))}`;
@@ -182,27 +185,18 @@ export function normalizeZone(raw, index = 0) {
   const dividerMode = raw?.dividerMode && ZONE_DIVIDER_MODES.includes(raw.dividerMode) ? raw.dividerMode : 'none';
   const rawWidth = raw?.width;
   const width =
-    rawWidth !== undefined && rawWidth !== null && rawWidth !== '' && Number.isFinite(Number(rawWidth))
+    hasNumericInput(rawWidth)
       ? roundTo(clamp(Number(rawWidth), LIMITS.MIN_ZONE_WIDTH, LIMITS.MAX_WIDTH), 1)
       : null;
-  const offsetRatio = roundTo(
-    clamp(
-      raw?.offsetRatio !== undefined && raw?.offsetRatio !== null && Number.isFinite(Number(raw.offsetRatio))
-        ? Number(raw.offsetRatio)
-        : 0.5,
-      0,
-      1
-    ),
-    2
-  );
+  const offsetRatio = roundTo(normalizeZoneOffset(raw?.offsetRatio), 2);
   const rawTL = raw?.taperLeftDeg;
   const taperLeftDeg =
-    rawTL !== undefined && rawTL !== null && rawTL !== '' && Number.isFinite(Number(rawTL))
+    hasNumericInput(rawTL)
       ? roundTo(clamp(Number(rawTL), LIMITS.MIN_TAPER_DEG, LIMITS.MAX_TAPER_DEG), 1)
       : 0;
   const rawTR = raw?.taperRightDeg;
   const taperRightDeg =
-    rawTR !== undefined && rawTR !== null && rawTR !== '' && Number.isFinite(Number(rawTR))
+    hasNumericInput(rawTR)
       ? roundTo(clamp(Number(rawTR), LIMITS.MIN_TAPER_DEG, LIMITS.MAX_TAPER_DEG), 1)
       : 0;
   const taperGroupKey =
@@ -276,13 +270,9 @@ export function normalizeBulkhead(raw, buildingWidth, roofHeight, topZone = null
   const maxAbsorb = Math.max(0, Math.round(topZone?.floors ?? 1) - 1);
   let integratedFloors = 0;
   if (integrateEquilateral && maxAbsorb > 0) {
-    if (
-      raw?.integratedFloors !== undefined &&
-      raw?.integratedFloors !== null &&
-      raw.integratedFloors !== '' &&
-      Number.isFinite(Number(raw.integratedFloors))
-    ) {
-      integratedFloors = clamp(Math.round(Number(raw.integratedFloors)), 0, maxAbsorb);
+    const requestedFloors = raw?.integratedFloors;
+    if (hasNumericInput(requestedFloors)) {
+      integratedFloors = clamp(Math.round(Number(requestedFloors)), 0, maxAbsorb);
     } else {
       const hEq = (buildingWidth * Math.sqrt(3)) / 2;
       integratedFloors = clamp(

@@ -1,13 +1,20 @@
+// @ts-check
+/** @import * as History from '../types/history.js' */
 // Pure, modular DAG-ready timeline / Undo-Redo engine.
 // Stores immutable HistoryNodes in a Map<key, node> with reversible per-building deltas,
 // transaction coalescing, LCA jumpTo, checkpoint compaction, and JSON serialization.
 
-import { serializeBuildingForSave } from '../storage.js';
+import { serializeBuildingForSave } from '../storage/document.js';
 
+/** @param {History.Snapshot} buildings */
 function cloneBuildingList(buildings) {
   return (Array.isArray(buildings) ? buildings : []).map((b) => serializeBuildingForSave(b));
 }
 
+/**
+ * @param {History.Snapshot} prevList
+ * @param {History.Snapshot} nextList
+ */
 function diffBuildingLists(prevList, nextList) {
   const prevByKey = new Map(prevList.map((b) => [b.key, b]));
   const nextByKey = new Map(nextList.map((b) => [b.key, b]));
@@ -39,6 +46,7 @@ function diffBuildingLists(prevList, nextList) {
   };
 }
 
+/** @param {History.Delta} delta */
 function isEmptyDelta(delta) {
   return (
     delta.added.length === 0 &&
@@ -48,42 +56,62 @@ function isEmptyDelta(delta) {
   );
 }
 
+/**
+ * @param {History.Snapshot} buildings
+ * @param {History.Delta} delta
+ */
 function applyDeltaForward(buildings, delta) {
   const map = new Map(buildings.map((b) => [b.key, b]));
   for (const r of delta.removed) map.delete(r.key);
   for (const u of delta.updated) map.set(u.key, u.after);
   for (const a of delta.added) map.set(a.key, a);
-  return delta.nextOrder.map((key) => map.get(key)).filter(Boolean);
+  return delta.nextOrder.map((key) => map.get(key)).filter(building => building !== undefined);
 }
 
+/**
+ * @param {History.Snapshot} buildings
+ * @param {History.Delta} delta
+ */
 function applyDeltaBackward(buildings, delta) {
   const map = new Map(buildings.map((b) => [b.key, b]));
   for (const a of delta.added) map.delete(a.key);
   for (const u of delta.updated) map.set(u.key, u.before);
   for (const r of delta.removed) map.set(r.key, r);
-  return delta.prevOrder.map((key) => map.get(key)).filter(Boolean);
+  return delta.prevOrder.map((key) => map.get(key)).filter(building => building !== undefined);
 }
 
+/** @param {{ initialBuildings?: History.Snapshot, maxNodes?: number }} [options] */
 export function createTimeline({
   initialBuildings = [],
   maxNodes = 200,
 } = {}) {
+  /** @type {Map<string, History.Revision>} */
   const nodes = new Map();
   let nextSeq = 1;
-  let rootKey = null;
-  let headKey = null;
+  let rootKey = '';
+  let headKey = '';
   let currentBuildings = cloneBuildingList(initialBuildings);
+  /** @type {History.Transaction | null} */
   let activeTransaction = null;
+
+  /** @param {string} key */
+  function requireNode(key) {
+    const node = nodes.get(key);
+    if (!node) throw new Error('Missing timeline node ' + key);
+    return node;
+  }
 
   function makeKey() {
     return `hist-${nextSeq++}`;
   }
 
+  /** @param {History.Snapshot} buildings */
   function initRoot(buildings, label = 'Initial State') {
     nodes.clear();
     nextSeq = 1;
     currentBuildings = cloneBuildingList(buildings);
     const key = makeKey();
+    /** @type {History.Revision} */
     const rootNode = {
       key,
       parentKey: null,
@@ -103,6 +131,11 @@ export function createTimeline({
 
   initRoot(initialBuildings);
 
+  /**
+   * @param {string} label
+   * @param {History.Snapshot} nextBuildings
+   * @param {History.Metadata} [meta]
+   */
   function record(label, nextBuildings, meta = {}) {
     const clonedNext = cloneBuildingList(nextBuildings);
     if (activeTransaction) {
@@ -117,8 +150,9 @@ export function createTimeline({
       return nodes.get(headKey);
     }
 
-    const parent = nodes.get(headKey);
+    const parent = requireNode(headKey);
     const key = makeKey();
+    /** @type {History.Revision} */
     const node = {
       key,
       parentKey: headKey,
@@ -152,6 +186,10 @@ export function createTimeline({
     };
   }
 
+  /**
+   * @param {History.Snapshot | null} [finalBuildings]
+   * @param {History.Metadata} [meta]
+   */
   function commitTransaction(finalBuildings = null, meta = {}) {
     if (!activeTransaction) return null;
     const tx = activeTransaction;
@@ -167,16 +205,19 @@ export function createTimeline({
     activeTransaction = null;
   }
 
+  /** @param {string} nodeKey */
   function pathToRoot(nodeKey) {
     const path = [];
+    /** @type {string | null} */
     let cur = nodeKey;
     while (cur && nodes.has(cur)) {
       path.push(cur);
-      cur = nodes.get(cur).parentKey;
+      cur = requireNode(cur).parentKey;
     }
     return path;
   }
 
+  /** @param {string} targetKey */
   function jumpTo(targetKey) {
     if (!targetKey || !nodes.has(targetKey)) return null;
     if (activeTransaction) cancelTransaction();
@@ -192,9 +233,10 @@ export function createTimeline({
 
     let state = currentBuildings;
     // Walk up from headKey to lcaKey applying inverse deltas
+    /** @type {string | null} */
     let cur = headKey;
     while (cur && cur !== lcaKey) {
-      const node = nodes.get(cur);
+      const node = requireNode(cur);
       if (node.delta) {
         state = applyDeltaBackward(state, node.delta);
       }
@@ -206,12 +248,12 @@ export function createTimeline({
     cur = targetKey;
     while (cur && cur !== lcaKey) {
       down.push(cur);
-      cur = nodes.get(cur).parentKey;
+      cur = requireNode(cur).parentKey;
     }
     down.reverse();
 
     for (const key of down) {
-      const node = nodes.get(key);
+      const node = requireNode(key);
       if (node.snapshot) {
         state = cloneBuildingList(node.snapshot);
       } else if (node.delta) {
@@ -258,7 +300,7 @@ export function createTimeline({
       cur = nodes.get(nextKey);
     }
     return chain.map((key) => {
-      const n = nodes.get(key);
+      const n = requireNode(key);
       return {
         key: n.key,
         parentKey: n.parentKey,
@@ -292,9 +334,9 @@ export function createTimeline({
     const stack = [newRootKey];
     while (stack.length > 0) {
       const key = stack.pop();
-      if (!nodes.has(key) || keepKeys.has(key)) continue;
+      if (!key || !nodes.has(key) || keepKeys.has(key)) continue;
       keepKeys.add(key);
-      const n = nodes.get(key);
+      const n = requireNode(key);
       for (const c of n.childKeys) stack.push(c);
     }
 
@@ -302,7 +344,7 @@ export function createTimeline({
       if (!keepKeys.has(key)) nodes.delete(key);
     }
 
-    const newRoot = nodes.get(newRootKey);
+    const newRoot = requireNode(newRootKey);
     newRoot.parentKey = null;
     newRoot.delta = null;
     newRoot.snapshot = rootSnapshot;
@@ -319,6 +361,7 @@ export function createTimeline({
     };
   }
 
+  /** @param {History.SerializedTimeline} serialized */
   function hydrate(serialized) {
     if (!serialized || !Array.isArray(serialized.nodes) || serialized.nodes.length === 0) {
       return false;

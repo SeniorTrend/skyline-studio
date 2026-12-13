@@ -1,3 +1,4 @@
+// @ts-check
 // Centralized application constants, geometric limits, camera limits, and randomization defaults.
 
 export const APP_VERSION = '0.8.1';
@@ -6,6 +7,7 @@ export const ZONE_KINDS = Object.freeze(['lobby', 'occupied', 'mechanical']);
 export const ZONE_DIVIDER_MODES = Object.freeze(['none', 'top', 'bottom', 'both']);
 export const ZONE_POSITION_MODES = Object.freeze(['align', 'offset', 'both']);
 export const MECH_STYLES = Object.freeze(['louver', 'barcode', 'bar']);
+export const BULKHEAD_ALIGNMENT = Object.freeze({ left: 0.08, center: 0.5, right: 0.92 });
 export const BUILDING_LAYERS = Object.freeze(['background', 'foreground']);
 export const INTERNAL_BUILDING_LAYERS = Object.freeze(
   Array.from({ length: 10 }, (_, idx) => `layer-${idx}`)

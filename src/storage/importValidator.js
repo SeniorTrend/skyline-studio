@@ -1,3 +1,5 @@
+// @ts-check
+/** @import * as Doc from '../types/document.js' */
 import { readIdentityFields } from './identityFields.js';
 // Strict savefile & workspace import validator distinguishing empty, truncated, invalid,
 // and unrecognized file standards.
@@ -7,6 +9,7 @@ import { ZONE_KINDS } from '../constants.js';
 const RECOGNIZED_SAVE_FORMATS = new Set(['skyline-canvas-save']);
 const RECOGNIZED_WORKSPACE_FORMATS = new Set(['skyline-canvas-workspace']);
 
+/** @param {import('../types/domain.js').BuildingInput[]} [buildingsList] */
 function collectUnknownZoneWarnings(buildingsList = []) {
   const unknownKinds = new Set();
   let count = 0;
@@ -25,6 +28,7 @@ function collectUnknownZoneWarnings(buildingsList = []) {
   return [`${count} unrecognized zone type(s) (${sample}) treated as Occupied.`];
 }
 
+/** @param {string} trimmed @param {string} parseErrorMessage */
 function looksTruncatedJson(trimmed, parseErrorMessage) {
   if (/unexpected end|end of json|unterminated/i.test(parseErrorMessage || '')) {
     return true;
@@ -48,6 +52,11 @@ function looksTruncatedJson(trimmed, parseErrorMessage) {
   return inString || depth > 0;
 }
 
+/**
+ * @param {unknown} rawText
+ * @returns {({ok: true} & Doc.ImportResult) |
+ *   {ok: false, errorCode: 'empty' | 'truncated' | 'invalid' | 'unrecognized', message: string}}
+ */
 export function validateImportText(rawText) {
   const text = typeof rawText === 'string' ? rawText : '';
   const trimmed = text.trim();
@@ -61,7 +70,9 @@ export function validateImportText(rawText) {
 
   let parsed;
   try {
-    parsed = readIdentityFields(JSON.parse(trimmed));
+    parsed = /** @type {Doc.DocumentInput & Partial<Doc.WorkspaceInput> & {format?: unknown}} */ (
+      readIdentityFields(JSON.parse(trimmed))
+    );
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
     if (looksTruncatedJson(trimmed, errMsg)) {
@@ -107,7 +118,7 @@ export function validateImportText(rawText) {
       };
     }
     const allBuildings = parsed.saves.flatMap((s) => (Array.isArray(s?.buildings) ? s.buildings : []));
-    return { ok: true, kind: 'workspace', data: parsed, warnings: collectUnknownZoneWarnings(allBuildings) };
+    return { ok: true, kind: 'workspace', data: /** @type {Doc.WorkspaceInput} */ (parsed), warnings: collectUnknownZoneWarnings(allBuildings) };
   }
 
   // Backward compatibility: accept legacy savefiles without `format` ONLY if they have valid `buildings` array with building-like objects

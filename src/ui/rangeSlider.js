@@ -1,5 +1,7 @@
+// @ts-check
 // Reusable accessible native range slider helpers (Modern Web Guidance compliant).
 
+/** @param {HTMLInputElement} slider */
 export function syncRangeVisual(slider) {
   slider.style.setProperty('--attr-min', slider.min || '0');
   slider.style.setProperty('--attr-max', slider.max || '100');
@@ -8,6 +10,10 @@ export function syncRangeVisual(slider) {
 
 /**
  * Builds a labeled range slider block with live formatted value readout.
+ * @param {{id: string, label: string, min: number, max: number, step: number,
+ *   value: number, rangeClass: string, valClass: string,
+ *   formatValue: (value: number) => string, formatAria: (value: number) => string,
+ *   onInput: (value: number) => void}} options
  */
 export function createLabeledSlider({
   id,

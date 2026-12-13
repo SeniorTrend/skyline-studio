@@ -1,3 +1,4 @@
+// @ts-check
 // Zero-dependency PKZIP (Store / method 0) archive builder for exporting the entire workspace as a .zip file.
 // Produces standard ZIP files readable natively by macOS Finder, iOS Files, Windows Explorer, and unzip.
 
@@ -13,6 +14,7 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
+/** @param {Uint8Array} bytes */
 export function crc32(bytes) {
   let crc = 0xffffffff;
   for (let i = 0; i < bytes.length; i++) {
@@ -37,6 +39,7 @@ function toDosTimeDate(date = new Date()) {
 /**
  * Builds a valid ZIP archive Uint8Array from an array of `{ name: string, content: string | Uint8Array }`.
  */
+/** @param {{name: string, content: string | Uint8Array}[]} entries */
 export function buildZipArchive(entries, now = new Date()) {
   const encoder = new TextEncoder();
   const { dosTime, dosDate } = toDosTimeDate(now);

@@ -1,8 +1,13 @@
+// @ts-check
+/** @import * as Editor from '../../types/editor.js' */
+/** @import * as Domain from '../../types/domain.js' */
 // Facade tab controller for the Building Editor:
 // Owns Daytime Facade Tone swatches and auto-clamped Custom Facade Color picker.
 
+import { createControllerScope } from '../controllerScope.js';
 import { clampArchitecturalColor, DAYTIME_TONES, getTone } from '../../palettes.js';
 
+/** @param {Editor.TabOptions} options */
 export function createFacadeTabController({
   toneSwatchesEl,
   inputCustomTone,
@@ -11,6 +16,7 @@ export function createFacadeTabController({
   getCurrentBuildingKey,
   callbacks,
 }) {
+  const scope = createControllerScope();
   toneSwatchesEl.innerHTML = '';
   for (const tone of DAYTIME_TONES) {
     const btn = document.createElement('button');
@@ -22,7 +28,7 @@ export function createFacadeTabController({
     btn.setAttribute('aria-pressed', 'false');
     btn.setAttribute('data-tip-title', tone.label);
     btn.setAttribute('data-tip-desc', 'Apply this architectural facade tone to the selected building.');
-    btn.addEventListener('click', () => {
+    scope.listen(btn, 'click', () => {
       if (!getCurrentBuildingKey()) return;
       if (customToneClampedEl) customToneClampedEl.hidden = true;
       callbacks.onUpdate({ tone: tone.key });
@@ -31,14 +37,14 @@ export function createFacadeTabController({
   }
 
   if (inputCustomTone) {
-    inputCustomTone.addEventListener('input', () => {
+    scope.listen(inputCustomTone, 'input', () => {
       if (!getCurrentBuildingKey()) return;
       const { hex, clamped } = clampArchitecturalColor(inputCustomTone.value);
       if (customToneHexEl) customToneHexEl.textContent = hex.toUpperCase();
       if (customToneClampedEl) customToneClampedEl.hidden = !clamped;
       callbacks.onUpdate({ tone: hex });
     });
-    inputCustomTone.addEventListener('change', () => {
+    scope.listen(inputCustomTone, 'change', () => {
       if (!getCurrentBuildingKey()) return;
       const { hex } = clampArchitecturalColor(inputCustomTone.value);
       inputCustomTone.value = hex;
@@ -46,8 +52,9 @@ export function createFacadeTabController({
     });
   }
 
+  /** @param {Domain.Building} selected */
   function render(selected) {
-    for (const btn of toneSwatchesEl.querySelectorAll('.tone-swatch')) {
+    for (const btn of /** @type {NodeListOf<HTMLElement>} */ (toneSwatchesEl.querySelectorAll('.tone-swatch'))) {
       btn.setAttribute('aria-pressed', String(btn.dataset.tone === selected.tone));
     }
     const resolved = getTone(selected.tone);
@@ -59,5 +66,6 @@ export function createFacadeTabController({
     }
   }
 
-  return { render };
+  scope.onDestroy(() => toneSwatchesEl.replaceChildren());
+  return { render, destroy: scope.destroy };
 }

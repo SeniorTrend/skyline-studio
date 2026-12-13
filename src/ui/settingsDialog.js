@@ -1,5 +1,12 @@
+// @ts-check
+/** @import {UiPreferences, PreferencePatch} from '../types/studio.js' */
 // General Settings dialog controller (Theme, Canvas Backdrop, Sidebar Layout, Defaults, Experimental).
 
+import { createControllerScope } from './controllerScope.js';
+/** @param {ReturnType<typeof import('./studio/panelControls.js').settingsControls> & {
+ * onChangePrefs(patch: PreferencePatch): void, onResetPrefs(): void, onClearHistory(): void,
+ * onOpenAbout(): void, onOpenShortcuts(): void, onStartTour(): void
+ * }} options */
 export function createSettingsDialogController({
   dialogEl,
   btnClose,
@@ -18,7 +25,7 @@ export function createSettingsDialogController({
   inputDefaultMechH,
   selectDefaultMechStyle,
   selectZonePositionMode,
-  inputInheritZone,
+  inheritanceInputs,
   inputHighContrast,
   inputFocusMode,
   inputCrispFloors,
@@ -31,6 +38,8 @@ export function createSettingsDialogController({
   onOpenShortcuts,
   onStartTour,
 }) {
+  const scope = createControllerScope();
+  /** @param {UiPreferences} prefs @param {boolean} systemIsDark */
   function sync(prefs, systemIsDark) {
     for (const btn of themeBtns) {
       btn.setAttribute('aria-pressed', String(btn.dataset.themeChoice === prefs.theme));
@@ -47,7 +56,10 @@ export function createSettingsDialogController({
     if (selectZonePositionMode) {
       selectZonePositionMode.value = prefs.defaults.zonePositionMode || 'align';
     }
-    inputInheritZone.checked = Boolean(prefs.defaults.inheritLastZone);
+    for (const [key, input] of Object.entries(inheritanceInputs)) {
+      input.checked = prefs.defaults[/** @type {keyof typeof inheritanceInputs} */ (key)];
+    }
+    inheritanceInputs.allowInheritedOverhangs.disabled = !prefs.defaults.inheritSetbacks;
     if (inputHighContrast) inputHighContrast.checked = Boolean(prefs.accessibility?.highContrast);
     if (inputFocusMode) inputFocusMode.checked = Boolean(prefs.accessibility?.focusMode);
     inputCrispFloors.checked = Boolean(prefs.experimental.crispFloorLines);
@@ -56,108 +68,112 @@ export function createSettingsDialogController({
   }
 
   for (const btn of themeBtns) {
-    btn.addEventListener('click', () => {
-      onChangePrefs({ theme: btn.dataset.themeChoice });
+    scope.listen(btn, 'click', () => {
+      onChangePrefs({ theme: /** @type {UiPreferences['theme']} */ (btn.dataset.themeChoice) });
     });
   }
 
-  selectBackdrop.addEventListener('change', () => {
-    onChangePrefs({ canvasBackdrop: selectBackdrop.value });
+  scope.listen(selectBackdrop, 'change', () => {
+    onChangePrefs({ canvasBackdrop: /** @type {UiPreferences['canvasBackdrop']} */ (selectBackdrop.value) });
   });
 
   if (selectCompass) {
-    selectCompass.addEventListener('change', () => {
-      onChangePrefs({ compassFacing: selectCompass.value });
+    scope.listen(selectCompass, 'change', () => {
+      onChangePrefs({ compassFacing: /** @type {UiPreferences['compassFacing']} */ (selectCompass.value) });
     });
   }
 
-  selectLayout.addEventListener('change', () => {
-    onChangePrefs({ layoutMode: selectLayout.value });
+  scope.listen(selectLayout, 'change', () => {
+    onChangePrefs({ layoutMode: /** @type {UiPreferences['layoutMode']} */ (selectLayout.value) });
   });
 
-  inputDefaultOccH.addEventListener('change', () => {
+  scope.listen(inputDefaultOccH, 'change', () => {
     const v = Number(inputDefaultOccH.value);
     if (Number.isFinite(v)) onChangePrefs({ defaults: { occupiedFloorHeight: v } });
   });
 
-  inputDefaultMechH.addEventListener('change', () => {
+  scope.listen(inputDefaultMechH, 'change', () => {
     const v = Number(inputDefaultMechH.value);
     if (Number.isFinite(v)) onChangePrefs({ defaults: { mechFloorHeight: v } });
   });
 
-  selectDefaultMechStyle.addEventListener('change', () => {
-    onChangePrefs({ defaults: { mechStyle: selectDefaultMechStyle.value } });
+  scope.listen(selectDefaultMechStyle, 'change', () => {
+    onChangePrefs({ defaults: { mechStyle: /** @type {UiPreferences['defaults']['mechStyle']} */ (selectDefaultMechStyle.value) } });
   });
 
   if (selectZonePositionMode) {
-    selectZonePositionMode.addEventListener('change', () => {
-      onChangePrefs({ defaults: { zonePositionMode: selectZonePositionMode.value } });
+    scope.listen(selectZonePositionMode, 'change', () => {
+      onChangePrefs({ defaults: { zonePositionMode: /** @type {UiPreferences['defaults']['zonePositionMode']} */ (selectZonePositionMode.value) } });
     });
   }
 
-  inputInheritZone.addEventListener('change', () => {
-    onChangePrefs({ defaults: { inheritLastZone: inputInheritZone.checked } });
-  });
+  for (const [key, input] of Object.entries(inheritanceInputs)) {
+    scope.listen(input, 'change', () => onChangePrefs({ defaults: { [key]: input.checked } }));
+  }
 
   if (inputHighContrast) {
-    inputHighContrast.addEventListener('change', () => {
+    scope.listen(inputHighContrast, 'change', () => {
       onChangePrefs({ accessibility: { highContrast: inputHighContrast.checked } });
     });
   }
 
   if (inputFocusMode) {
-    inputFocusMode.addEventListener('change', () => {
+    scope.listen(inputFocusMode, 'change', () => {
       onChangePrefs({ accessibility: { focusMode: inputFocusMode.checked } });
     });
   }
 
-  inputCrispFloors.addEventListener('change', () => {
+  scope.listen(inputCrispFloors, 'change', () => {
     onChangePrefs({ experimental: { crispFloorLines: inputCrispFloors.checked } });
   });
 
-  inputHoverCallouts.addEventListener('change', () => {
+  scope.listen(inputHoverCallouts, 'change', () => {
     onChangePrefs({ experimental: { hoverCallouts: inputHoverCallouts.checked } });
   });
 
   if (inputShowFps) {
-    inputShowFps.addEventListener('change', () => {
+    scope.listen(inputShowFps, 'change', () => {
       onChangePrefs({ experimental: { showFps: inputShowFps.checked } });
     });
   }
 
-  btnResetPrefs.addEventListener('click', () => {
+  scope.listen(btnResetPrefs, 'click', () => {
     onResetPrefs();
   });
 
-  btnClearHistory?.addEventListener('click', () => {
+  scope.listen(btnClearHistory, 'click', () => {
     onClearHistory?.();
   });
 
-  btnSettingsAbout?.addEventListener('click', () => {
+  scope.listen(btnSettingsAbout, 'click', () => {
     dialogEl.close();
     onOpenAbout?.();
   });
 
-  btnSettingsShortcuts?.addEventListener('click', () => {
+  scope.listen(btnSettingsShortcuts, 'click', () => {
     dialogEl.close();
     onOpenShortcuts?.();
   });
 
-  btnSettingsTour?.addEventListener('click', () => {
+  scope.listen(btnSettingsTour, 'click', () => {
     dialogEl.close();
     onStartTour?.();
   });
 
-  btnClose.addEventListener('click', () => dialogEl.close());
-  btnDone.addEventListener('click', () => dialogEl.close());
-  dialogEl.addEventListener('click', (e) => {
+  scope.listen(btnClose, 'click', () => dialogEl.close());
+  scope.listen(btnDone, 'click', () => dialogEl.close());
+  scope.listen(dialogEl, 'click', (e) => {
     if (e.target === dialogEl) dialogEl.close();
   });
 
+  scope.onDestroy(() => { if (dialogEl.open) dialogEl.close(); });
   return {
+    destroy: scope.destroy,
+    changePrefs: onChangePrefs,
+    /** @param {UiPreferences} prefs @param {boolean} systemIsDark */
     open(prefs, systemIsDark) {
       sync(prefs, systemIsDark);
-      dialogEl.showModal();
+      if (!dialogEl.open) dialogEl.showModal();
     },
     sync,
   };

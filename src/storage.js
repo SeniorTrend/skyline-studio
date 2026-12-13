@@ -1,9 +1,11 @@
 import { readIdentityFields, writeIdentityFields } from './storage/identityFields.js';
 // Multi-savefile browser storage, configuration persistence, and autosave store.
 
-import { APP_VERSION, LIMITS } from './constants.js';
-import { generateRandomSeedString } from './math.js';
-import { normalizeBuilding, normalizeRandomConfig } from './buildingSchema.js';
+import { APP_VERSION } from './constants.js';
+import {
+  createDefaultConfig, normalizeConfig, normalizeSavefile, parseSkylineImport,
+} from './storage/document.js';
+export { createDefaultConfig, serializeBuildingForSave, readSkylineDocument } from './storage/document.js';
 import { createDefaultSkyline } from './presets.js';
 import {
   slugifyFilename,
@@ -24,66 +26,6 @@ export {
 };
 
 export const WORKSPACE_STORAGE_KEY = 'skyline-studio:workspace:v1';
-
-export function createDefaultConfig() {
-  return {
-    randomConfig: normalizeRandomConfig({}, generateRandomSeedString()),
-    camera: null,
-  };
-}
-
-export function serializeBuildingForSave(b) {
-  return {
-    key: b.key,
-    name: b.name,
-    x: b.x,
-    width: b.width,
-    layer: b.layer,
-    tone: b.tone,
-    showZoneDividers: Boolean(b.showZoneDividers),
-    siteWidthLocked: b.siteWidthLocked !== false,
-    userEdited: Boolean(b.userEdited),
-    hasCustomName: Boolean(b.hasCustomName),
-    hidden: Boolean(b.hidden),
-    locked: Boolean(b.locked),
-    taperGroups: (b.taperGroups || []).map((g) => ({ ...g })),
-    bulkhead: { ...b.bulkhead },
-    zones: b.zones.map((z) => ({ ...z })),
-  };
-}
-
-function normalizeConfig(raw) {
-  const def = createDefaultConfig();
-  return {
-    randomConfig: normalizeRandomConfig(raw?.randomConfig, def.randomConfig.seed),
-    camera:
-      raw?.camera &&
-      Number.isFinite(Number(raw.camera.zoom)) &&
-      Number.isFinite(Number(raw.camera.offsetX)) &&
-      Number.isFinite(Number(raw.camera.offsetY))
-        ? {
-            zoom: Number(raw.camera.zoom),
-            offsetX: Number(raw.camera.offsetX),
-            offsetY: Number(raw.camera.offsetY),
-          }
-        : null,
-  };
-}
-
-function normalizeSavefile(raw, fallbackKey = 'save-1') {
-  const rawBuildings = Array.isArray(raw?.buildings) ? raw.buildings : [];
-  const buildings = rawBuildings
-    .slice(0, LIMITS.MAX_BUILDINGS_PER_SAVE)
-    .map((b, i) => serializeBuildingForSave(normalizeBuilding(b, `bldg-${i + 1}`)));
-
-  return {
-    key: String(raw?.key || fallbackKey),
-    name: String(raw?.name || 'Untitled Skyline').trim() || 'Untitled Skyline',
-    updatedAt: String(raw?.updatedAt || new Date().toISOString()),
-    buildings,
-    config: normalizeConfig(raw?.config),
-  };
-}
 
 /**
  * Multi-savefile workspace store backed by localStorage (or an injected storage adapter for testing).
@@ -302,12 +244,7 @@ export function createWorkspaceStorage(storageAdapter = null) {
   }
 
   function importSaveFromJsonText(jsonText) {
-    const validation = validateImportText(jsonText);
-    if (!validation.ok) {
-      const err = new Error(validation.message);
-      err.errorCode = validation.errorCode;
-      throw err;
-    }
+    const validation = parseSkylineImport(jsonText);
     const parsed = validation.data;
     if (validation.kind === 'workspace' && Array.isArray(parsed?.saves) && parsed.saves.length > 0) {
       let lastCreated = null;

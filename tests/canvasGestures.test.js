@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createCamera, screenToWorld } from '../src/camera.js';
 import { createInteractionController, INTERACTION_STATES } from '../src/interaction.js';
 
-function canvasFixture(t) {
+function canvasFixture(t, overrides = {}) {
   const canvas = new EventTarget();
   const captures = new Set();
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -24,6 +24,7 @@ function canvasFixture(t) {
     getCamera: () => camera,
     setCamera: next => { camera = next; },
     onRender() {}, onHudUpdate() {},
+    ...overrides,
   });
   t.after(() => {
     controller.destroy();
@@ -84,4 +85,46 @@ test('blur and teardown release active pointers and reset the interaction state'
   controller.destroy();
   assert.equal(controller.getState(), INTERACTION_STATES.IDLE);
   assert.equal(captures.size, 0);
+});
+
+test('a pinch interrupting a move closes exactly one editing transaction', t => {
+  const transactions = [];
+  const { send, captures } = canvasFixture(t, {
+    store: {
+      hitTest: () => ({ key: 'tower', name: 'Tower', x: 300 }),
+      getByKey: () => null,
+      update() {},
+    },
+    onBuildingMutated() {},
+    onDragStart: label => transactions.push(label),
+    onDragEnd: mutated => transactions.push(mutated),
+  });
+  send('pointerdown', 1, 300, 200);
+  send('pointermove', 1, 315, 200, { shiftKey: true });
+  send('pointerdown', 2, 500, 200);
+  send('pointerup', 1, 315, 200);
+  send('pointerup', 2, 500, 200);
+  assert.deepEqual(transactions, ['Move Tower', true]);
+  assert.equal(captures.size, 0);
+});
+
+test('canvas shortcuts yield to dialogs and already handled keys', t => {
+  const zoomSteps = [];
+  const { selections } = canvasFixture(t, { onZoomStep: step => zoomSteps.push(step) });
+  const keydown = (key, handled = false) => {
+    const event = Object.assign(new Event('keydown', { cancelable: true }), { key });
+    if (handled) event.preventDefault();
+    globalThis.window.dispatchEvent(event);
+  };
+  keydown('+', true);
+  globalThis.window.closest = () => ({ open: true });
+  keydown('Escape');
+  keydown('+');
+  assert.deepEqual(selections, []);
+  assert.deepEqual(zoomSteps, []);
+  globalThis.window.closest = () => null;
+  keydown('+');
+  keydown('Escape');
+  assert.deepEqual(selections, [null]);
+  assert.deepEqual(zoomSteps, [0.2]);
 });

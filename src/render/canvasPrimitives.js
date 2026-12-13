@@ -28,19 +28,23 @@ export function strokeSnappedRect(ctx, left, top, widthPx, heightPx, dpr) {
   );
 }
 
+function createBrowserCanvas() {
+  return typeof document === 'undefined' ? null : document.createElement('canvas');
+}
+
 /**
  * Encapsulated offscreen static scene cache so hover / ruler / FPS updates blit in <1ms
  * without re-stroking thousands of floor lines.
  */
-export function createSceneCache() {
+export function createSceneCache({ createCanvas = createBrowserCanvas } = {}) {
   let canvas = null;
   let ctx = null;
   let lastKey = '';
 
   function ensure(pixelW, pixelH) {
-    if (typeof document === 'undefined') return null;
     if (!canvas) {
-      canvas = document.createElement('canvas');
+      canvas = createCanvas();
+      if (!canvas) return null;
       ctx = canvas.getContext('2d');
     }
     if (canvas.width !== pixelW || canvas.height !== pixelH) {
@@ -85,9 +89,7 @@ export function createSceneCache() {
 /**
  * Pool of offscreen canvases indexed by layer key (plus backdrop) for per-layer caching.
  */
-export function createLayerCachePool({
-  createCanvas = () => (typeof document !== 'undefined' ? document.createElement('canvas') : null),
-} = {}) {
+export function createLayerCachePool({ createCanvas = createBrowserCanvas } = {}) {
   const entries = new Map();
 
   function getContext(layerKey, pixelW, pixelH) {

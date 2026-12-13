@@ -1,3 +1,4 @@
+// @ts-check
 // Pure math helpers for Tape-Measure / Dimension drafting and Reference Image Underlay (Trace Mode).
 // Zero DOM dependencies so all geometry calculations are Node-testable.
 
@@ -5,6 +6,8 @@ import { clamp, roundTo } from '../math.js';
 
 /**
  * Computes distance, deltas, and angle (0°–90° from horizontal) between two world points.
+ * @param {import('../types/interaction.js').Point} startWorld
+ * @param {import('../types/interaction.js').Point} endWorld
  * When `snapAngle` is true (e.g. Shift held), snaps the vector to the nearest 0°, 45°, or 90° increment.
  */
 export function computeMeasurement(startWorld, endWorld, { snapAngle = false } = {}) {
@@ -47,6 +50,7 @@ export function computeMeasurement(startWorld, endWorld, { snapAngle = false } =
 /**
  * Computes world-space rectangle `{ x, yBottom, width, height }` for a calibrated reference image underlay.
  */
+/** @param {Partial<import('../types/render.js').ReferenceUnderlay>} underlay */
 export function computeUnderlayWorldRect(underlay) {
   const natW = Math.max(1, Number(underlay?.naturalWidth || 100));
   const natH = Math.max(1, Number(underlay?.naturalHeight || 100));

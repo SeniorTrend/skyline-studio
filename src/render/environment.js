@@ -1,9 +1,18 @@
+// @ts-check
 // Canvas 2D environment rendering: sky backdrop, elevation grid, ground datum, and elevation ruler.
 
 import { CAMERA_LIMITS } from '../constants.js';
 import { worldToScreen } from '../camera.js';
 import { drawRoundedRect, snapHalfDevicePx } from './canvasPrimitives.js';
 
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} W
+ * @param {number} H
+ * @param {import('../types/view.js').Camera} camera
+ * @param {number} groundY
+ * @param {boolean} isDusk
+ */
 export function drawSkyBackdrop(ctx, W, H, camera, groundY, isDusk) {
   const skyTopY = worldToScreen(camera, 0, 1150).y;
   const gradTop = Math.min(0, skyTopY);
@@ -57,6 +66,15 @@ export function drawSkyBackdrop(ctx, W, H, camera, groundY, isDusk) {
   }
 }
 
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} W
+ * @param {number} H
+ * @param {import('../types/view.js').Camera} camera
+ * @param {ReturnType<typeof import('../camera.js').getVisibleWorldMetrics>} metrics
+ * @param {number} dpr
+ * @param {boolean} isDusk
+ */
 export function drawElevationGrid(ctx, W, H, camera, metrics, dpr, isDusk) {
   const minElev = Math.max(50, Math.floor(metrics.minWorldY / 50) * 50);
   const maxElev = Math.ceil(metrics.maxWorldY / 50) * 50;
@@ -93,6 +111,16 @@ export function drawElevationGrid(ctx, W, H, camera, metrics, dpr, isDusk) {
   ctx.restore();
 }
 
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} W
+ * @param {number} H
+ * @param {import('../types/view.js').Camera} camera
+ * @param {ReturnType<typeof import('../camera.js').getVisibleWorldMetrics>} metrics
+ * @param {number} groundY
+ * @param {number} dpr
+ * @param {boolean} isDusk
+ */
 export function drawGroundPlane(ctx, W, H, camera, metrics, groundY, dpr, isDusk) {
   if (groundY >= H + 4) return;
 
@@ -149,6 +177,7 @@ export function drawGroundPlane(ctx, W, H, camera, metrics, groundY, dpr, isDusk
   }
   ctx.restore();
 
+  /** @param {number} worldX @param {number} screenX @param {boolean} isMajor */
   function drawGroundLabel(worldX, screenX, isMajor) {
     if (isMajor || camera.zoom >= 1.65) {
       const majorLabel = isDusk ? '#9aaec4' : '#47596b';
@@ -159,6 +188,15 @@ export function drawGroundPlane(ctx, W, H, camera, metrics, groundY, dpr, isDusk
   }
 }
 
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} H
+ * @param {import('../types/view.js').Camera} camera
+ * @param {ReturnType<typeof import('../camera.js').getVisibleWorldMetrics>} metrics
+ * @param {import('../types/interaction.js').Point | null | undefined} pointerWorld
+ * @param {number} dpr
+ * @param {boolean} [isDusk]
+ */
 export function drawElevationRuler(ctx, H, camera, metrics, pointerWorld, dpr, isDusk = false) {
   const rulerW = CAMERA_LIMITS.RULER_WIDTH_PX;
 
@@ -202,6 +240,7 @@ export function drawElevationRuler(ctx, H, camera, metrics, pointerWorld, dpr, i
 
   ctx.restore();
 
+  /** @param {number} elevation @param {boolean} is100 @param {boolean} is50 @param {boolean} is25 */
   function getTickLength(elevation, is100, is50, is25) {
     let tickLength = 4;
     if (is100) tickLength = 11;
@@ -211,12 +250,14 @@ export function drawElevationRuler(ctx, H, camera, metrics, pointerWorld, dpr, i
     return tickLength;
   }
 
+  /** @param {boolean} is100 @param {boolean} is50 */
   function setTickStroke(is100, is50) {
     if (is100) ctx.strokeStyle = isDusk ? '#8a9db5' : '#3f5368';
     else if (is50) ctx.strokeStyle = isDusk ? '#5c6f85' : '#64798f';
     else ctx.strokeStyle = isDusk ? '#3d4c5e' : '#96a8ba';
   }
 
+  /** @param {number} elevation @param {number} screenY @param {boolean} is100 @param {boolean} is50 */
   function drawElevationLabel(elevation, screenY, is100, is50) {
     if (is100 || (is50 && (camera.zoom >= 1.15 || elevation <= 300))) {
       if (elevation === 300 || elevation === 1000) ctx.fillStyle = isDusk ? '#60a5fa' : '#1d4ed8';

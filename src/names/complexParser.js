@@ -1,8 +1,10 @@
+// @ts-check
 // Sequential numbered-complex parsing and formatting ("One X", "Building 2, X", "Tower 3, X").
 // Guarantees that N > 1 is only generated when 1..N-1 already exist in the skyline.
 
 import { BUILDING_ORDINALS } from './lexicons.js';
 
+/** @param {string} name */
 export function parseNumberedComplexName(name) {
   if (typeof name !== 'string') return null;
   const trimmed = name.trim();
@@ -27,6 +29,7 @@ export function parseNumberedComplexName(name) {
   return null;
 }
 
+/** @param {string} style @param {number} number @param {string} complexName */
 export function formatNumberedComplex(style, number, complexName) {
   if (style === 'ordinal') {
     const ord = BUILDING_ORDINALS[number - 1];
@@ -38,7 +41,9 @@ export function formatNumberedComplex(style, number, complexName) {
   return `Building ${number}, ${complexName}`;
 }
 
+/** @param {Set<string>} existingSet */
 export function getExistingComplexTracks(existingSet) {
+  /** @type {Map<string, {style: string, complexName: string, maxNumber: number}>} */
   const tracks = new Map(); // key: `${style}:${complexName}` -> { style, complexName, maxNumber }
   for (const name of existingSet) {
     const parsed = parseNumberedComplexName(name);

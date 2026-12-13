@@ -8,7 +8,7 @@ import { normalizeBuilding } from '../src/model.js';
 import { exportBuildingToSvg } from '../src/export/visualExporter.js';
 import { computeMeasurement, computeUnderlayWorldRect } from '../src/drafting/draftingTools.js';
 import { CHANGELOG_ENTRIES } from '../src/changelog.js';
-import { COPYRIGHT_NOTICE, LICENSE_TEXT } from '../src/license.js';
+import { COPYRIGHT_NOTICE, LICENSE_NAME, LICENSE_TEXT } from '../src/license.js';
 
 describe('v0.8.1 Visual Export & Drafting Tools', () => {
   test('exportBuildingToSvg renders tapered mass + integrated equilateral crown at 1:1 metric scale', () => {
@@ -82,6 +82,10 @@ describe('v0.8.1 Visual Export & Drafting Tools', () => {
     assert.ok(LICENSE_TEXT.includes('Section 7(c)'));
     assert.ok(LICENSE_TEXT.includes('Section 7(e)'));
     assert.ok(LICENSE_TEXT.includes('SeniorTrend'));
+    for (const page of ['index.html', 'ribbon.html']) {
+      const html = fs.readFileSync(new URL('../' + page, import.meta.url), 'utf8');
+      assert.ok(html.includes('License: ' + LICENSE_NAME), page);
+    }
     const diskNotice = fs.readFileSync(new URL('../NOTICE', import.meta.url), 'utf8').trim();
     const diskLicense = fs.readFileSync(new URL('../LICENSE', import.meta.url), 'utf8').trim();
     assert.ok(LICENSE_TEXT.includes(diskNotice));

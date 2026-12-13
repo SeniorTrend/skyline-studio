@@ -1,13 +1,24 @@
+// @ts-check
 // Low-level Canvas 2D pixel-snapping primitives, rounded rect helper, and offscreen scene cache.
 
+/** @param {number} cssCoord @param {number} dpr */
 export function snapHalfDevicePx(cssCoord, dpr) {
   return (Math.round(cssCoord * dpr) + 0.5) / dpr;
 }
 
+/** @param {number} cssCoord @param {number} dpr */
 export function snapDevicePx(cssCoord, dpr) {
   return Math.round(cssCoord * dpr) / dpr;
 }
 
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number} r
+ */
 export function drawRoundedRect(ctx, x, y, w, h, r) {
   const radius = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -19,6 +30,14 @@ export function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} left
+ * @param {number} top
+ * @param {number} widthPx
+ * @param {number} heightPx
+ * @param {number} dpr
+ */
 export function strokeSnappedRect(ctx, left, top, widthPx, heightPx, dpr) {
   ctx.strokeRect(
     snapHalfDevicePx(left, dpr),
@@ -28,19 +47,26 @@ export function strokeSnappedRect(ctx, left, top, widthPx, heightPx, dpr) {
   );
 }
 
+function createBrowserCanvas() {
+  return typeof document === 'undefined' ? null : document.createElement('canvas');
+}
+
 /**
  * Encapsulated offscreen static scene cache so hover / ruler / FPS updates blit in <1ms
  * without re-stroking thousands of floor lines.
  */
-export function createSceneCache() {
+export function createSceneCache({ createCanvas = createBrowserCanvas } = {}) {
+  /** @type {HTMLCanvasElement | null} */
   let canvas = null;
+  /** @type {CanvasRenderingContext2D | null} */
   let ctx = null;
   let lastKey = '';
 
+  /** @param {number} pixelW @param {number} pixelH */
   function ensure(pixelW, pixelH) {
-    if (typeof document === 'undefined') return null;
     if (!canvas) {
-      canvas = document.createElement('canvas');
+      canvas = createCanvas();
+      if (!canvas) return null;
       ctx = canvas.getContext('2d');
     }
     if (canvas.width !== pixelW || canvas.height !== pixelH) {
@@ -54,8 +80,8 @@ export function createSceneCache() {
   return {
     getContext: ensure,
     getCanvas: () => canvas,
-    isHit: (key) => key === lastKey,
-    markKey: (key) => {
+    isHit: /** @param {string} key */ (key) => key === lastKey,
+    markKey: /** @param {string} key */ (key) => {
       lastKey = key;
     },
     invalidate: () => {
@@ -85,11 +111,11 @@ export function createSceneCache() {
 /**
  * Pool of offscreen canvases indexed by layer key (plus backdrop) for per-layer caching.
  */
-export function createLayerCachePool({
-  createCanvas = () => (typeof document !== 'undefined' ? document.createElement('canvas') : null),
-} = {}) {
+export function createLayerCachePool({ createCanvas = createBrowserCanvas } = {}) {
+  /** @type {Map<string, {canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, lastKey: string}>} */
   const entries = new Map();
 
+  /** @param {string} layerKey @param {number} pixelW @param {number} pixelH */
   function getContext(layerKey, pixelW, pixelH) {
     let entry = entries.get(layerKey);
     if (!entry) {
@@ -108,20 +134,24 @@ export function createLayerCachePool({
     return entry.ctx;
   }
 
+  /** @param {string} layerKey */
   function getCanvas(layerKey) {
     return entries.get(layerKey)?.canvas || null;
   }
 
+  /** @param {string} layerKey @param {string} key */
   function isHit(layerKey, key) {
     const entry = entries.get(layerKey);
     return Boolean(entry && entry.lastKey === key);
   }
 
+  /** @param {string} layerKey @param {string} key */
   function markKey(layerKey, key) {
     const entry = entries.get(layerKey);
     if (entry) entry.lastKey = key;
   }
 
+  /** @param {Set<string>} activeKeys */
   function pruneExcept(activeKeys) {
     for (const [layerKey, entry] of entries.entries()) {
       if (!activeKeys.has(layerKey)) {

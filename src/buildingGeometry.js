@@ -1,11 +1,19 @@
+// @ts-check
+/** @import * as Domain from './types/domain.js' */
 // Pure building, floor-stack, bulkhead, bounds, and spatial hit-test geometry.
 // Precomputes per-zone horizontal envelopes (`xLeft`, `xRight`, `width`, `segments`, `voids`)
 // so future per-zone setbacks and open-air sky-garden cutouts plug in without changing
 // renderer, handle, or hit-test contracts.
 
-import { clamp, roundTo } from './math.js';
+import { clamp, normalizeZoneOffset, roundTo } from './math.js';
 import { BUILDING_LAYERS, INTERNAL_BUILDING_LAYERS, LIMITS } from './constants.js';
 
+/** @param {never} group @returns {never} */
+function unsupportedTaper(group) {
+  throw new TypeError(`Unsupported Taper Set: ${String(group)}`);
+}
+
+/** @param {string} layer */
 function layerDepthOrder(layer) {
   if (layer === 'background') return 0;
   if (layer === 'foreground') return 1;
@@ -13,6 +21,7 @@ function layerDepthOrder(layer) {
   return idx >= 0 ? idx : 1;
 }
 
+/** @param {Domain.Building[]} buildings */
 export function getOrderedActiveLayers(buildings) {
   if (!Array.isArray(buildings) || buildings.length === 0) {
     return [...BUILDING_LAYERS];
@@ -35,6 +44,7 @@ export function getOrderedActiveLayers(buildings) {
  * - `xLeft`, `xRight`, `width`: outer structural envelope of this zone
  * - `segments`: array of solid horizontal extrusion spans `[{ xLeft, xRight, width }]`
  * - `voids`: array of open-air cutouts carved from the extrusion (empty until sky gardens)
+ * @param {Partial<Domain.Footprint>} zone
  */
 export function resolveZoneHorizontalEnvelope(zone, { baseX = 0, baseWidth = 0 } = {}) {
   const siteWidth = Math.max(0, Number(baseWidth) || 0);
@@ -43,13 +53,7 @@ export function resolveZoneHorizontalEnvelope(zone, { baseX = 0, baseWidth = 0 }
       ? Number(zone.width)
       : siteWidth;
   const width = roundTo(clamp(rawZoneWidth, 0, siteWidth), 2);
-  const offsetRatio = clamp(
-    zone && zone.offsetRatio !== undefined && zone.offsetRatio !== null && Number.isFinite(Number(zone.offsetRatio))
-      ? Number(zone.offsetRatio)
-      : 0.5,
-    0,
-    1
-  );
+  const offsetRatio = normalizeZoneOffset(zone?.offsetRatio);
   const slack = Math.max(0, siteWidth - width);
   const xLeft = roundTo(baseX + slack * offsetRatio, 2);
   const xRight = roundTo(xLeft + width, 2);
@@ -66,6 +70,8 @@ export function resolveZoneHorizontalEnvelope(zone, { baseX = 0, baseWidth = 0 }
 
 /**
  * Pure helper: linear horizontal span `[xLeft, xRight, width]` inside a tapered/straight zone at `worldY`.
+ * @param {Domain.Profile} zoneGeometry
+ * @param {number} worldY
  */
 export function getZoneSpanAtY(zoneGeometry, worldY) {
   const baseLeft = Number.isFinite(zoneGeometry?.baseLeft) ? zoneGeometry.baseLeft : Number(zoneGeometry?.xLeft || 0);
@@ -81,6 +87,7 @@ export function getZoneSpanAtY(zoneGeometry, worldY) {
   return { xLeft, xRight, width: roundTo(Math.max(0, xRight - xLeft), 2) };
 }
 
+/** @param {{ baseLeft: number, baseRight: number, height: number, taperLeftDeg?: number, taperRightDeg?: number, boundLeft?: number, boundRight?: number, minTopWidth?: number }} options */
 function resolveTaperedTopSpan({
   baseLeft,
   baseRight,
@@ -138,6 +145,7 @@ function resolveTaperedTopSpan({
   };
 }
 
+/** @param {Domain.Building} building */
 export function getBulkheadRect(building) {
   const bulkhead = building.bulkhead;
   const topZone =
@@ -169,10 +177,10 @@ export function getBulkheadRect(building) {
     };
   }
 
-  const baseLeft = Number.isFinite(topZone?.xLeft) ? topZone.xLeft : building.x;
-  const roofLeft = Number.isFinite(topZone?.topLeft) ? topZone.topLeft : baseLeft;
-  const baseWidth = Number.isFinite(topZone?.width) && topZone.width > 0 ? topZone.width : building.width;
-  const roofWidth = Number.isFinite(topZone?.topWidth) && topZone.topWidth > 0 ? topZone.topWidth : baseWidth;
+  const baseLeft = topZone && Number.isFinite(topZone.xLeft) ? topZone.xLeft : building.x;
+  const roofLeft = topZone && Number.isFinite(topZone.topLeft) ? topZone.topLeft : baseLeft;
+  const baseWidth = topZone && Number.isFinite(topZone.width) && topZone.width > 0 ? topZone.width : building.width;
+  const roofWidth = topZone && Number.isFinite(topZone.topWidth) && topZone.topWidth > 0 ? topZone.topWidth : baseWidth;
 
   const effWidth = roundTo(clamp(bulkhead.width, Math.min(LIMITS.MIN_BULKHEAD_WIDTH, roofWidth), Math.max(1, roofWidth)), 1);
   const availableSlack = Math.max(0, roofWidth - effWidth);
@@ -222,6 +230,10 @@ export function getBulkheadRect(building) {
   };
 }
 
+/**
+ * @param {Domain.Building} building
+ * @param {string} groupKey
+ */
 export function getTaperGroupResolvedAngle(building, groupKey) {
   const taperGroup = (building?.taperGroups || []).find((g) => g.key === groupKey);
   const members = (building?.zoneGeometries || []).filter((zoneGeometry) => zoneGeometry.taperGroupKey === groupKey);
@@ -248,6 +260,7 @@ export function getTaperGroupResolvedAngle(building, groupKey) {
   };
 }
 
+/** @param {Pick<Domain.Floor, 'index' | 'lit'>[]} previousFloors */
 function collectFloorLighting(previousFloors) {
   const previousLighting = new Map();
   if (Array.isArray(previousFloors)) {
@@ -260,6 +273,10 @@ function collectFloorLighting(previousFloors) {
   return previousLighting;
 }
 
+/**
+ * @param {Domain.Zone[]} zones
+ * @param {Domain.TaperGroup[]} taperGroups
+ */
 function indexTaperGroups(zones, taperGroups) {
   const groupMap = new Map(
     (Array.isArray(taperGroups) ? taperGroups : []).map((g) => [g.key, g])
@@ -278,6 +295,13 @@ function indexTaperGroups(zones, taperGroups) {
   return { groupMap, groupFirstIndex, groupTotalHeight };
 }
 
+/**
+ * @param {Domain.Zone[]} zones
+ * @param {Pick<Domain.Floor, 'index' | 'lit'>[]} [previousFloors]
+ * @param {{ x: number, width: number } | null} [envelope]
+ * @param {Domain.Bulkhead | null} [bulkhead]
+ * @param {Domain.TaperGroup[]} [taperGroups]
+ */
 export function computeBuildingFloors(
   zones,
   previousFloors = [],
@@ -287,14 +311,16 @@ export function computeBuildingFloors(
 ) {
   const previousLighting = collectFloorLighting(previousFloors);
 
-  const baseX = Number.isFinite(envelope?.x) ? envelope.x : 0;
-  const baseWidth = Number.isFinite(envelope?.width) ? envelope.width : 0;
+  const baseX = envelope && Number.isFinite(envelope.x) ? envelope.x : 0;
+  const baseWidth = envelope && Number.isFinite(envelope.width) ? envelope.width : 0;
   const siteRight = baseX + baseWidth;
 
   const { groupMap, groupFirstIndex, groupTotalHeight } = indexTaperGroups(zones, taperGroups);
   const groupStartWidth = new Map();
 
+  /** @type {Domain.Floor[]} */
   const floors = [];
+  /** @type {Domain.ZoneGeometry[]} */
   const zoneGeometries = [];
   let cursorY = 0;
   let globalIndex = 0;
@@ -329,19 +355,9 @@ export function computeBuildingFloors(
 
     const yEnd = roundTo(cursorY, 2);
     zoneGeometries.push({
-      key: zone.key,
+      ...zone,
       zoneIndex,
-      label: zone.label,
-      kind: zone.kind,
-      floors: zone.floors,
-      floorHeight: zone.floorHeight,
       dividerMode: zone.dividerMode || 'none',
-      mechStyle: zone.mechStyle,
-      barWidthRatio: zone.barWidthRatio,
-      barHeightRatio: zone.barHeightRatio,
-      barcodeFacadeWidth: zone.barcodeFacadeWidth,
-      barcodeLouverWidth: zone.barcodeLouverWidth,
-      barcodeSpanRatio: zone.barcodeSpanRatio,
       taperLeftDeg,
       taperRightDeg,
       taperGroupKey: taperGroup ? taperGroup.key : null,
@@ -369,6 +385,11 @@ export function computeBuildingFloors(
 
   return { floors, zoneGeometries, roofHeight: roundTo(cursorY, 2) };
 
+  /**
+   * @param {Domain.Zone} zone
+   * @param {number} zoneIndex
+   * @param {Domain.TaperGroup | null} taperGroup
+   */
   function resolveZoneBearing(zone, zoneIndex, taperGroup) {
     const isGroupContinuation = Boolean(
       taperGroup && taperGroup.followBelow && groupFirstIndex.get(taperGroup.key) !== undefined && zoneIndex > groupFirstIndex.get(taperGroup.key)
@@ -404,6 +425,11 @@ export function computeBuildingFloors(
     return { horizontalEnvelope, width, xLeft, xRight, effectiveFollowBelow };
   }
 
+  /**
+   * @param {Domain.Zone} zone
+   * @param {Domain.TaperGroup | null} taperGroup
+   * @param {number} width
+   */
   function resolveZoneTaper(zone, taperGroup, width) {
     if (taperGroup && !groupStartWidth.has(taperGroup.key)) {
       groupStartWidth.set(taperGroup.key, width);
@@ -428,18 +454,30 @@ export function computeBuildingFloors(
         );
         taperLeftDeg = solvedDeg;
         taperRightDeg = solvedDeg;
-      } else {
+      } else if (taperGroup.mode === 'angle') {
         taperLeftDeg = Number(taperGroup.taperLeftDeg || 0);
         taperRightDeg = taperGroup.symmetric ? taperLeftDeg : Number(taperGroup.taperRightDeg || 0);
+      } else {
+        return unsupportedTaper(taperGroup);
       }
     }
     return { zoneHeight, taperLeftDeg, taperRightDeg };
   }
 
+  /**
+   * @param {Domain.Zone} zone
+   * @param {number} zoneIndex
+   * @param {number} yStart
+   * @param {number} zoneHeight
+   * @param {number} xLeft
+   * @param {number} xRight
+   * @param {number} topLeft
+   * @param {number} topRight
+   */
   function appendZoneFloors(zone, zoneIndex, yStart, zoneHeight, xLeft, xRight, topLeft, topRight) {
     const isTopIntegrated = Boolean(bulkhead?.integrateEquilateral && zoneIndex === zones.length - 1);
     const absorbedFloors = isTopIntegrated
-      ? clamp(Math.floor(bulkhead.integratedFloors || 0), 0, Math.max(0, zone.floors - 1))
+      ? clamp(Math.floor(bulkhead?.integratedFloors || 0), 0, Math.max(0, zone.floors - 1))
       : 0;
     const crownStartIndex = zone.floors - absorbedFloors;
     const crownBaseY = roundTo(yStart + crownStartIndex * zone.floorHeight, 2);
@@ -461,7 +499,7 @@ export function computeBuildingFloors(
       let floorRight;
       let floorTopLeft;
       let floorTopRight;
-      if (inIntegratedCrown) {
+      if (inIntegratedCrown && crownBaseSpan) {
         const crownH = Math.max(0.001, crownTipY - crownBaseY);
         const uBot = clamp((yBottom - crownBaseY) / crownH, 0, 1);
         const uTop = clamp((yTop - crownBaseY) / crownH, 0, 1);
@@ -512,6 +550,7 @@ export function computeBuildingFloors(
  * - topFloor: CTBUH Highest Occupied Floor — floor-slab elevation (`yBottom`) of the topmost
  *   non-mechanical floor
  * - floorCountInclMech / floorCountExclMech: total vs. occupied/lobby floor counts
+ * @param {Domain.Building & {parapetHeight?: number, crownHeight?: number, spireHeight?: number, antennaHeight?: number}} building
  */
 export function computeBuildingMetrics(building) {
   const roof = roundTo(Number(building?.height || 0), 2);
@@ -562,6 +601,7 @@ export function computeBuildingMetrics(building) {
 
 /**
  * Computes structural massing metrics across all non-bulkhead floor zones.
+ * @param {Domain.Building} building
  */
 export function computeStructureMetrics(building) {
   const siteWidth = roundTo(Number(building?.width || 0), 1);
@@ -633,6 +673,7 @@ export function computeStructureMetrics(building) {
   };
 }
 
+/** @param {Domain.Building[]} buildings */
 export function getBuildingsBounds(buildings) {
   if (!buildings || buildings.length === 0) {
     return { minX: 0, maxX: 1000, maxHeight: 300 };
@@ -643,13 +684,23 @@ export function getBuildingsBounds(buildings) {
   return { minX, maxX, maxHeight };
 }
 
-function pointHitsZoneSegments(zoneMetric, worldX) {
-  if (Array.isArray(zoneMetric.segments) && zoneMetric.segments.length > 0) {
-    return zoneMetric.segments.some((seg) => worldX >= seg.xLeft && worldX <= seg.xRight);
+/**
+ * @param {Domain.ZoneGeometry} zoneGeometry
+ * @param {number} worldX
+ */
+function pointHitsZoneSegments(zoneGeometry, worldX) {
+  if (Array.isArray(zoneGeometry.segments) && zoneGeometry.segments.length > 0) {
+    return zoneGeometry.segments.some((seg) => worldX >= seg.xLeft && worldX <= seg.xRight);
   }
-  return worldX >= zoneMetric.xLeft && worldX <= zoneMetric.xRight;
+  return worldX >= zoneGeometry.xLeft && worldX <= zoneGeometry.xRight;
 }
 
+/**
+ * @param {Domain.ZoneGeometry[]} zones
+ * @param {ReturnType<typeof getBulkheadRect>} roof
+ * @param {number} x
+ * @param {number} y
+ */
 function pointHitsZones(zones, roof, x, y) {
   for (const zone of zones) {
     if (y < zone.yBottom || y > zone.yTop) continue;
@@ -665,6 +716,11 @@ function pointHitsZones(zones, roof, x, y) {
   return false;
 }
 
+/**
+ * @param {Domain.Building} building
+ * @param {number} x
+ * @param {number} y
+ */
 function containsPoint(building, x, y) {
   const roof = getBulkheadRect(building);
   if (y >= roof.yBottom && y <= roof.yTop) {
@@ -679,6 +735,11 @@ function containsPoint(building, x, y) {
   return pointHitsZones(zones, roof, x, y);
 }
 
+/**
+ * @param {Domain.Building[]} buildings
+ * @param {number} worldX
+ * @param {number} worldY
+ */
 export function hitTestBuildings(buildings, worldX, worldY) {
   // Paint order: back-to-front ascending by layer depth.
   // Hit-test front-to-back (descending).

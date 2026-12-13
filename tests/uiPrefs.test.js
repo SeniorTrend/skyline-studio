@@ -5,6 +5,19 @@ import { PANEL_SIZE_LIMITS, clampPanelSize, createUiPrefsStore } from '../src/ui
 import { createMockStorage } from './helpers/mockStorage.js';
 
 describe('uiPrefs store', () => {
+  test('independent zone inheritance preferences survive reload and reset', () => {
+    const storage = createMockStorage();
+    const prefs = createUiPrefsStore(storage);
+    const original = prefs.get().defaults;
+    assert.equal(original.inheritSetbacks, true);
+    assert.equal(original.inheritTapering, true);
+    assert.equal(original.allowInheritedOverhangs, false);
+    prefs.update({ defaults: { inheritLastZone: false, inheritTapering: false, allowInheritedOverhangs: true } });
+    const reloaded = createUiPrefsStore(storage);
+    assert.deepEqual(reloaded.get().defaults, prefs.get().defaults);
+    assert.deepEqual(reloaded.reset().defaults, original);
+  });
+
   test('autosaved UI preferences round-trip cleanly and sync color-scheme key', () => {
     const mockStorage = createMockStorage();
     const prefs1 = createUiPrefsStore(mockStorage);
@@ -42,4 +55,9 @@ describe('uiPrefs store', () => {
     assert.equal(reloaded.get().windows.editor.width, 410);
     assert.equal(reloaded.get().windows.editor.height, 620);
   });
+});
+
+test('unset panel dimensions stay automatic and zero is clamped to the minimum', () => {
+  assert.deepEqual(clampPanelSize({ width: null }), { width: null, height: null });
+  assert.equal(clampPanelSize({ height: 0 }).height, PANEL_SIZE_LIMITS.MIN_HEIGHT);
 });

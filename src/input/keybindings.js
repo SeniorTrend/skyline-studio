@@ -1,3 +1,4 @@
+// @ts-check
 // Centralized, pure keybinding registry and keyboard event matcher.
 // Runnable in Node with zero DOM globals for deterministic unit testing.
 
@@ -22,6 +23,7 @@ export const DEFAULT_KEYBINDINGS = Object.freeze([
   Object.freeze({ action: 'cycle-prev-building', label: 'Select Previous Building', category: 'Navigation', keys: ['Shift+Tab'] }),
 ]);
 
+/** @param {string} spec */
 function parseChord(spec) {
   const parts = String(spec).split('+');
   const keyPart = parts.pop() || '';
@@ -36,6 +38,7 @@ function parseChord(spec) {
   };
 }
 
+/** @param {KeyboardEvent} event @param {ReturnType<typeof parseChord>} chord */
 function matchesChord(event, chord) {
   const evKey = event.key && event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (evKey !== chord.key) return false;
@@ -55,6 +58,7 @@ function matchesChord(event, chord) {
   return true;
 }
 
+/** @param {string} spec */
 export function formatShortcut(spec, { isMac = false } = {}) {
   const parts = String(spec).split('+');
   if (isMac) {
@@ -74,13 +78,21 @@ export function formatShortcut(spec, { isMac = false } = {}) {
     .join('+');
 }
 
+/** @param {EventTarget | null} target */
 export function defaultIsTypingTarget(target) {
   if (!target || typeof target !== 'object') return false;
-  const tag = String(target.tagName || '').toUpperCase();
+  const tag = String('tagName' in target ? target.tagName : '').toUpperCase();
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-  return Boolean(target.isContentEditable);
+  return Boolean('isContentEditable' in target && target.isContentEditable);
 }
 
+/**
+ * @param {{
+ *   bindings?: readonly {action: string, keys: readonly string[], allowInInput?: boolean}[],
+ *   isTypingTarget?: typeof defaultIsTypingTarget,
+ *   onAction?: (action: string, event: KeyboardEvent) => void
+ * }} [options]
+ */
 export function createKeybindingManager({
   bindings = DEFAULT_KEYBINDINGS,
   isTypingTarget = defaultIsTypingTarget,
@@ -91,6 +103,7 @@ export function createKeybindingManager({
     chords: entry.keys.map(parseChord),
   }));
 
+  /** @param {KeyboardEvent} event */
   function handleKeydown(event) {
     if (!event || !event.key) return null;
     const typing = isTypingTarget(event.target);

@@ -1,3 +1,4 @@
+// @ts-check
 // Explicit Finite State Machine for workspace autosave & dirty-state tracking.
 // Prevents race conditions when switching, deleting, importing, or resetting savefiles.
 
@@ -8,16 +9,24 @@ export const AUTOSAVE_STATES = Object.freeze({
   SAVED: 'SAVED',
 });
 
+/** @param {{ isAutosaveEnabled?: () => boolean, onPersist?: () => void, onStatusChange?: ((label: string) => void) | null, debounceMs?: number }} [options] */
 export function createAutosaveController({
   isAutosaveEnabled,
   onPersist,
   onStatusChange = null,
   debounceMs = 350,
 } = {}) {
+  /** @typedef {typeof AUTOSAVE_STATES[keyof typeof AUTOSAVE_STATES]} AutosaveState */
+  /** @type {AutosaveState} */
   let state = AUTOSAVE_STATES.CLEAN;
+  /** @type {ReturnType<typeof setTimeout> | null} */
   let timer = null;
   let customized = false;
 
+  /**
+   * @param {AutosaveState} next
+   * @param {string | null} [statusLabel]
+   */
   function setState(next, statusLabel = null) {
     state = next;
     if (statusLabel !== null) {

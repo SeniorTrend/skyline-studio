@@ -1,3 +1,5 @@
+// @ts-check
+/** @import * as Paint from '../types/render.js' */
 // Canvas 2D selection overlays, hover tags, dimension brackets, and interactive drag handles.
 
 import { CAMERA_LIMITS } from '../constants.js';
@@ -6,6 +8,15 @@ import { worldToScreen } from '../camera.js';
 import { drawRoundedRect, snapDevicePx, snapHalfDevicePx, strokeSnappedRect } from './canvasPrimitives.js';
 import { formatBuildingSummary, getBuildingHandles } from './handles.js';
 
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} w
+ * @param {number} h
+ * @param {string} strokeColor
+ * @param {string} fillColor
+ */
 function drawHandlePill(ctx, cx, cy, w, h, strokeColor, fillColor) {
   drawRoundedRect(ctx, cx - w / 2, cy - h / 2, w, h, 3.5);
   ctx.fillStyle = fillColor;
@@ -15,6 +26,14 @@ function drawHandlePill(ctx, cx, cy, w, h, strokeColor, fillColor) {
   ctx.stroke();
 }
 
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} r
+ * @param {string} strokeColor
+ * @param {string} fillColor
+ */
 function drawHandleDiamond(ctx, cx, cy, r, strokeColor, fillColor) {
   ctx.beginPath();
   ctx.moveTo(cx, cy - r);
@@ -29,6 +48,11 @@ function drawHandleDiamond(ctx, cx, cy, r, strokeColor, fillColor) {
   ctx.stroke();
 }
 
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('../types/domain.js').Building} building
+ * @param {import('../types/view.js').Camera} camera
+ */
 export function drawHoverTag(ctx, building, camera) {
   const topCenter = worldToScreen(camera, building.x + building.width / 2, building.totalHeight);
   const text = `${building.name} · ${building.height} m (+${building.bulkhead.height} m bulkhead) · ${formatBuildingSummary(building)}`;
@@ -56,6 +80,7 @@ export function drawHoverTag(ctx, building, camera) {
   ctx.restore();
 }
 
+/** @param {CanvasRenderingContext2D} ctx @param {import('../types/domain.js').Building} building @param {import('../types/view.js').Camera} camera @param {number} dpr */
 export function drawSelectionOverlay(ctx, building, camera, dpr, { showHandles = true } = {}) {
   const bl = worldToScreen(camera, building.x, 0);
   const tr = worldToScreen(camera, building.x + building.width, building.height);
@@ -163,6 +188,13 @@ export function drawSelectionOverlay(ctx, building, camera, dpr, { showHandles =
 /**
  * Highlights a specific floor zone on the canvas when selected in the Structure tab (#27).
  */
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('../types/domain.js').Building} building
+ * @param {string} zoneKey
+ * @param {import('../types/view.js').Camera} camera
+ * @param {number} dpr
+ */
 export function drawHighlightedZoneOverlay(ctx, building, zoneKey, camera, dpr) {
   if (!building || !zoneKey) return;
   const zoneGeometry = building.zoneGeometries?.find((z) => z.key === zoneKey);
@@ -190,6 +222,12 @@ export function drawHighlightedZoneOverlay(ctx, building, zoneKey, camera, dpr) 
 /**
  * Draws live dual bounding boxes around BOTH the Site boundary and Building Bulk
  * while expanding or shrinking width on the canvas (#20).
+ */
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('../types/domain.js').Building} building
+ * @param {import('../types/view.js').Camera} camera
+ * @param {number} dpr
  */
 export function drawDualResizeBoxes(ctx, building, camera, dpr) {
   if (!building) return;
@@ -242,6 +280,12 @@ export function drawDualResizeBoxes(ctx, building, camera, dpr) {
 /**
  * Draws vertical Smart Guide alignment/gap lines while dragging a building.
  */
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('../types/interaction.js').SmartGuide[]} guides
+ * @param {import('../types/view.js').Camera} camera
+ * @param {number} dpr
+ */
 export function drawSmartGuides(ctx, guides, camera, dpr) {
   if (!Array.isArray(guides) || guides.length === 0) return;
   const groundY = worldToScreen(camera, 0, 0).y;
@@ -279,6 +323,13 @@ export function drawSmartGuides(ctx, guides, camera, dpr) {
 
 /**
  * Draws active Tape-Measure / Dimension drafting vector & callout pill.
+ */
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Paint.Measurement} measurement
+ * @param {import('../types/view.js').Camera} camera
+ * @param {number} dpr
+ * @param {boolean} [isDusk]
  */
 export function drawTapeMeasureOverlay(ctx, measurement, camera, dpr, isDusk = false) {
   if (!measurement || !measurement.start || !measurement.end) return;

@@ -578,14 +578,14 @@ input[type="range"]::-moz-range-thumb {
 /* Per-Window Docked Mode (flush CAD/Figma pane beside canvas) */
 .panel-sidebar.is-docked {
   inline-size: var(--sidebar-width);
-  flex: 0 0 var(--sidebar-width);
+  flex: 0 0 auto;
   block-size: 100%;
   border-right: 1px solid var(--border);
 }
 
 .panel-editor.is-docked {
   inline-size: var(--editor-width);
-  flex: 0 0 var(--editor-width);
+  flex: 0 0 auto;
   block-size: 100%;
   border-left: 1px solid var(--border);
 }
@@ -1006,6 +1006,7 @@ input[type="range"]::-moz-range-thumb {
    ========================================================================== */
 
 .building-list-container {
+  container: roster / inline-size;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1147,6 +1148,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .roster-name {
+  min-inline-size: 0;
   flex: 1 1 auto;
   font-size: 0.76rem;
   font-weight: 500;
@@ -1160,11 +1162,28 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .roster-meta {
+  min-inline-size: 0;
+  overflow: hidden;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 0.68rem;
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+/* Reserve the action column and a readable name before spending space on details.
+   Measure the actual list, including when the Outliner floats on a wide canvas. */
+@container roster (max-width: 29rem) {
+  .roster-mechanical { display: none; }
+}
+@container roster (max-width: 22rem) {
+  .roster-zones { display: none; }
+}
+@container roster (max-width: 18.5rem) {
+  .roster-meta { display: none; }
+}
+@container roster (max-width: 15rem) {
+  .roster-dot { display: none; }
 }
 
 .roster-delete-btn {

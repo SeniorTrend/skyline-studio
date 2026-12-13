@@ -1,10 +1,15 @@
+// @ts-check
+/** @import * as Editor from '../../types/editor.js' */
+/** @import * as Domain from '../../types/domain.js' */
 // General tab controller for the Building Editor:
 // Name + reroll, CTBUH-style Building Information spec table, Layer, Site Width, and Position X.
 
+import { createControllerScope } from '../controllerScope.js';
 import { computeBuildingMetrics } from '../../buildingGeometry.js';
 import { renderIconSvg } from '../icons.js';
 import { syncRangeVisual } from '../rangeSlider.js';
 
+/** @param {Editor.TabOptions} options */
 export function createGeneralTabController({
   inputName,
   btnRerollName,
@@ -23,50 +28,52 @@ export function createGeneralTabController({
   getCurrentBuildingKey,
   callbacks,
 }) {
+  const scope = createControllerScope();
   let lastSiteWidthLocked = true;
-  inputName.addEventListener('input', () => {
+  scope.listen(inputName, 'input', () => {
     if (!getCurrentBuildingKey()) return;
-    callbacks.onUpdate({ name: inputName.value, hasCustomName: true, userEdited: true }, { keepTitleSynced: true });
+    callbacks.onUpdate({ name: inputName.value, hasCustomName: true, userEdited: true });
   });
-  inputName.addEventListener('blur', () => callbacks.onSync());
+  scope.listen(inputName, 'blur', () => callbacks.onSync());
 
-  btnRerollName.addEventListener('click', () => {
+  scope.listen(btnRerollName, 'click', () => {
     if (getCurrentBuildingKey()) callbacks.onRerollName();
   });
 
-  btnLayerFg.addEventListener('click', () => {
+  scope.listen(btnLayerFg, 'click', () => {
     if (getCurrentBuildingKey()) callbacks.onUpdate({ layer: 'foreground' });
   });
-  btnLayerBg.addEventListener('click', () => {
+  scope.listen(btnLayerBg, 'click', () => {
     if (getCurrentBuildingKey()) callbacks.onUpdate({ layer: 'background' });
   });
 
-  inputWidthRange.addEventListener('input', () => {
+  scope.listen(inputWidthRange, 'input', () => {
     const val = Number(inputWidthRange.value);
     if (getCurrentBuildingKey() && Number.isFinite(val)) {
       inputWidthNum.value = String(val);
       callbacks.onUpdate({ width: val });
     }
   });
-  inputWidthNum.addEventListener('input', () => {
+  scope.listen(inputWidthNum, 'input', () => {
     const val = Number(inputWidthNum.value);
     if (getCurrentBuildingKey() && Number.isFinite(val)) callbacks.onUpdate({ width: val });
   });
-  inputWidthNum.addEventListener('blur', () => callbacks.onSync());
+  scope.listen(inputWidthNum, 'blur', () => callbacks.onSync());
 
   if (btnSiteWidthLock) {
-    btnSiteWidthLock.addEventListener('click', () => {
+    scope.listen(btnSiteWidthLock, 'click', () => {
       if (!getCurrentBuildingKey()) return;
       callbacks.onUpdate({ siteWidthLocked: !lastSiteWidthLocked });
     });
   }
 
-  inputXNum.addEventListener('input', () => {
+  scope.listen(inputXNum, 'input', () => {
     const val = Number(inputXNum.value);
     if (getCurrentBuildingKey() && Number.isFinite(val)) callbacks.onUpdate({ x: val });
   });
-  inputXNum.addEventListener('blur', () => callbacks.onSync());
+  scope.listen(inputXNum, 'blur', () => callbacks.onSync());
 
+  /** @param {Domain.Building} selected */
   function render(selected) {
     if (document.activeElement !== inputName) {
       inputName.value = selected.name;
@@ -119,5 +126,5 @@ export function createGeneralTabController({
     if (document.activeElement !== inputXNum) inputXNum.value = String(selected.x);
   }
 
-  return { render };
+  return { render, destroy: scope.destroy };
 }

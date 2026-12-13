@@ -47,10 +47,10 @@
             type="button"
             class="version-link"
             id="btn-version"
-            aria-label="Version 0.8.1 changelog"
+            aria-label="Version 0.8.2 changelog"
             title="View changelog"
           >
-            v0.8.1
+            v0.8.2
           </button>
           <span class="topbar-divider hide-narrow" aria-hidden="true"></span>
           <span class="scale-readout" id="scale-readout">1:1 &middot; 1 m = 1.00 px</span>
@@ -1091,9 +1091,21 @@
             </select>
           </div>
 
-          <label class="zone-divider-toggle" for="settings-inherit-zone">
+          <label class="zone-divider-toggle" for="settings-inherit-zone" data-tip-title="Inherit floor count, floor height and style" data-tip-desc="Use the last zone of the same kind, preferring this building.">
             <input type="checkbox" id="settings-inherit-zone" checked />
-            <span>Inherit last edited/added zone (building-first, then global)</span>
+            <span>Inherit floor count, floor height and style</span>
+          </label>
+          <label class="zone-divider-toggle" for="settings-inherit-setbacks" data-tip-title="Inherit setbacks and alignment" data-tip-desc="Reuse width and alignment from this building. Turn off to match the supporting span.">
+            <input type="checkbox" id="settings-inherit-setbacks" checked />
+            <span>Inherit setbacks and alignment</span>
+          </label>
+          <label class="zone-divider-toggle" for="settings-inherit-overhangs" data-tip-title="Allow inherited overhangs" data-tip-desc="Repeat the previous width and position of this zone kind within the site, subject to bearing limits. Follow Below takes priority.">
+            <input type="checkbox" id="settings-inherit-overhangs" />
+            <span>Allow inherited overhangs</span>
+          </label>
+          <label class="zone-divider-toggle" for="settings-inherit-tapering" data-tip-title="Inherit taper angles, Taper Set and Follow Below" data-tip-desc="Mechanical zones copy both angles directly below. Occupied zones reuse occupied angles and local Taper Sets. Follow Below joins the edges.">
+            <input type="checkbox" id="settings-inherit-tapering" checked />
+            <span>Inherit taper angles, Taper Set and Follow Below</span>
           </label>
         </section>
 
@@ -1253,7 +1265,7 @@
     <dialog id="changelog-dialog" class="confirm-dialog changelog-dialog" aria-labelledby="changelog-dialog-title">
       <div class="changelog-head">
         <h2 id="changelog-dialog-title">About Skyline Studio</h2>
-        <span class="badge badge-version">v0.8.1</span>
+        <span class="badge badge-version">v0.8.2</span>
       </div>
       <div class="about-meta-card">
         <div class="about-meta-row">
@@ -1261,7 +1273,7 @@
           <span class="about-meta-copy" id="about-copyright">&copy; SeniorTrend 2026</span>
         </div>
         <div class="about-meta-row">
-          <span class="about-meta-license-label">License: Proprietary (All Rights Reserved)</span>
+          <span class="about-meta-license-label">License: GNU AGPL-3.0-or-later (with Section 7 Attribution Terms)</span>
           <button type="button" class="about-license-link" id="btn-open-license">View License&hellip;</button>
         </div>
       </div>

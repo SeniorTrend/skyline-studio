@@ -1,34 +1,22 @@
+// @ts-check
+import { createTooltipTiming } from './tooltipTiming.js';
+import { requiredElement } from './controls.js';
 // Universal Rich Studio Tooltip engine shared by both Classic Studio UI and Pro Ribbon UI.
 // Guarantees crisp, consistent tooltips on every interactive button, tab, swatch, input, and menu entry.
 
-// Consume each complete note once, even when many opening parentheses are unmatched.
-export function stripTooltipNotes(text) {
-  return text.replace(/[^\n\r\u2028\u2029]+/g, stripLineNotes);
-}
+import { lookupGlossary } from './tooltipGlossary.js';
+export { stripTooltipNotes } from './tooltipGlossary.js';
 
-function stripLineNotes(text) {
-  let result = '';
-  let start = 0;
-  while (start < text.length) {
-    const open = text.indexOf('(', start);
-    if (open === -1) break;
-    const end = text.indexOf(')', open + 1);
-    if (end === -1) break;
-    result += text.slice(start, open);
-    start = end + 1;
-  }
-  return result + text.slice(start);
-}
-
-export function createTooltipController({ onHoverChange = null } = {}) {
-  let tipEl = document.getElementById('rich-tooltip');
-  if (!tipEl) {
-    tipEl = document.createElement('div');
-    tipEl.id = 'rich-tooltip';
-    tipEl.className = 'rich-tooltip';
-    tipEl.setAttribute('role', 'tooltip');
-    tipEl.hidden = true;
-    tipEl.innerHTML = `
+/** @param {{onHoverChange?: (info: {title:string, desc:string} | null) => void}} [options] */
+export function createTooltipController({ onHoverChange } = {}) {
+  let tooltip = document.getElementById('rich-tooltip');
+  if (!tooltip) {
+    tooltip = document.createElement('div');
+    tooltip.id = 'rich-tooltip';
+    tooltip.className = 'rich-tooltip';
+    tooltip.setAttribute('role', 'tooltip');
+    tooltip.hidden = true;
+    tooltip.innerHTML = `
       <div class="rich-tooltip-head">
         <span class="rich-tooltip-title" id="rtip-title"></span>
         <kbd class="rich-tooltip-kbd" id="rtip-kbd" hidden></kbd>
@@ -36,18 +24,24 @@ export function createTooltipController({ onHoverChange = null } = {}) {
       <p class="rich-tooltip-desc" id="rtip-desc"></p>
       <p class="rich-tooltip-tip" id="rtip-hint" hidden></p>
     `;
-    document.body.appendChild(tipEl);
+    document.body.appendChild(tooltip);
   }
 
-  const titleEl = tipEl.querySelector('#rtip-title');
-  const kbdEl = tipEl.querySelector('#rtip-kbd');
-  const descEl = tipEl.querySelector('#rtip-desc');
-  const hintEl = tipEl.querySelector('#rtip-hint');
+  const tipEl = tooltip;
+  const titleEl = requiredElement('rtip-title');
+  const kbdEl = requiredElement('rtip-kbd');
+  const descEl = requiredElement('rtip-desc');
+  const hintEl = requiredElement('rtip-hint');
 
   let enabled = true;
+  /** @type {HTMLElement | null} */
   let activeTarget = null;
-  let showTimer = null;
-  let hideTimer = null;
+  const timing = createTooltipTiming(() => {
+    activeTarget = null;
+    tipEl.hidden = true;
+    onHoverChange?.(null);
+  });
+  const { hide } = timing;
 
   const INTERACTIVE_SEL = [
     '[data-tip-title]',
@@ -73,74 +67,7 @@ export function createTooltipController({ onHoverChange = null } = {}) {
     '.save-status-text',
   ].join(', ');
 
-  // Built-in architectural glossary so every label & section heading has a clear tooltip
-  const LABEL_GLOSSARY = {
-    'roof bulkhead':
-      'Compulsory mechanical/elevator penthouse seated on the flat structural roof slab. Adjust its height, width, and horizontal alignment.',
-    'floor zones':
-      'Vertical stack of floor-to-floor zones ordered from roof down to lobby. Add Occupied or Mechanical zones; Lobby is locked from removal.',
-    'building layer':
-      'Choose Foreground or Background z-order layer for overlapping towers on the elevation.',
-    'base width':
-      'Horizontal footprint width of the tower in meters (16–140 m).',
-    'position x':
-      'Left-edge horizontal coordinate along the East–West skyline corridor in meters.',
-    'daytime facade tone':
-      'Select from 14 daytime architectural curtain-wall blue and masonry/metallic neutral tones.',
-    'divider bar':
-      'Choose whether to draw structural transfer-slab divider bars at the Top, Bottom, Both, or None of this zone.',
-    'floors':
-      'Number of stories in this vertical zone (total building height capped at 1000 m / 1 km).',
-    'floor height':
-      'Floor-to-floor vertical height per story in meters (mechanical zones support up to 50 m).',
-    'fl height (m)':
-      'Floor-to-floor vertical height per story in meters (mechanical zones support up to 50 m).',
-    'standard deviation':
-      'Height spread (standard deviation in meters) for Normal distribution.',
-    'height (m)':
-      'Vertical height in meters.',
-    'width (m)':
-      'Horizontal width in meters (clamped inside the building roof slab).',
-    'align (%)':
-      'Horizontal position of the roof bulkhead across the roof slab (5% left to 95% right).',
-    'building count':
-      'Total number of buildings to generate (1–100 per savefile).',
-    'height distribution':
-      'Statistical height curve: Normal (Gaussian) clusters heights naturally around your Mean and Std Dev.',
-    'mean (m)':
-      'Center target height for Normal (Gaussian) skyline generation.',
-    'std dev (m)':
-      'Height spread (standard deviation in meters) for Normal distribution.',
-    'min height (m)':
-      'Minimum allowed building roof height in meters (50–1000 m).',
-    'max height (m)':
-      'Maximum allowed building roof height in meters (up to 1000 m / 1 km).',
-    'seed':
-      'Deterministic seed number: reusing the same seed and settings reproduces the exact skyline and main avenue.',
-    'savefiles':
-      'Multiple named skylines stored locally in your browser with automatic saving.',
-    'buildings':
-      'Searchable outliner of all towers in the active savefile.',
-    'all view':
-      'Switch between collapsible Tree subtrees and a Divided unified list when viewing All layers.',
-    'name':
-      'Building name or civic street address. Click New Name to roll another from the urban name bank.',
-    'style':
-      'Mechanical floor visual pattern: WTC Barcode, ICC Centered Bar, or Full Louver Band.',
-    'autosave':
-      'Automatically saves building edits and camera framing to browser storage.',
-  };
-
-  function lookupGlossary(text) {
-    if (!text) return '';
-    const norm = stripTooltipNotes(text).toLowerCase().replace(/\s+/g, ' ').trim();
-    if (LABEL_GLOSSARY[norm]) return LABEL_GLOSSARY[norm];
-    for (const [key, val] of Object.entries(LABEL_GLOSSARY)) {
-      if (norm.startsWith(key)) return val;
-    }
-    return '';
-  }
-
+  /** @param {HTMLElement} el @param {string} title @param {string} ownText */
   function describeControl(el, title, ownText) {
     const gloss = lookupGlossary(title) || lookupGlossary(ownText);
     if (gloss) {
@@ -165,6 +92,7 @@ export function createTooltipController({ onHoverChange = null } = {}) {
     return '';
   }
 
+  /** @param {HTMLElement} el */
   function extractTooltipContent(el) {
     if (!el || el.closest('.rich-tooltip') || el.closest('.tour-layer')) return null;
 
@@ -201,6 +129,7 @@ export function createTooltipController({ onHoverChange = null } = {}) {
     return { title, desc, shortcut, hint };
   }
 
+  /** @param {HTMLElement} target */
   function positionTooltip(target) {
     const rect = target.getBoundingClientRect();
     const tipRect = tipEl.getBoundingClientRect();
@@ -219,28 +148,16 @@ export function createTooltipController({ onHoverChange = null } = {}) {
     tipEl.style.top = `${Math.round(top)}px`;
   }
 
-  function clearTimers() {
-    if (showTimer) {
-      clearTimeout(showTimer);
-      showTimer = null;
-    }
-    if (hideTimer) {
-      clearTimeout(hideTimer);
-      hideTimer = null;
-    }
-  }
-
+  /** @param {HTMLElement} target */
   function showFor(target, immediate = false) {
     const info = extractTooltipContent(target);
     if (!info) return;
-    clearTimers();
     activeTarget = target;
     onHoverChange?.(info);
 
     if (!enabled) return;
 
     const renderNow = () => {
-      showTimer = null;
       if (activeTarget !== target || !target.isConnected) return;
       titleEl.textContent = info.title;
       if (info.shortcut) {
@@ -265,39 +182,30 @@ export function createTooltipController({ onHoverChange = null } = {}) {
       positionTooltip(target);
     };
 
-    if (immediate) {
-      renderNow();
-    } else {
-      showTimer = setTimeout(renderNow, 180);
-    }
+    timing.enter(renderNow, immediate);
   }
 
-  function hide() {
-    clearTimers();
-    activeTarget = null;
-    tipEl.hidden = true;
-    onHoverChange?.(null);
+  /** @param {EventTarget | null} target */
+  function interactive(target) {
+    const match = target instanceof Element && target.closest(INTERACTIVE_SEL);
+    return match instanceof HTMLElement ? match : null;
   }
 
+  /** @param {PointerEvent} e */
   const onPointerOver = (e) => {
-    const target = e.target?.closest?.(INTERACTIVE_SEL);
-    if (!target) return;
-    if (target !== activeTarget) {
-      showFor(target, Boolean(target.dataset.tipTitle));
-    }
+    const target = interactive(e.target);
+    if (!target || target === interactive(e.relatedTarget)) return;
+    showFor(target, Boolean(target.dataset.tipTitle));
   };
 
+  /** @param {PointerEvent} e */
   const onPointerOut = (e) => {
-    if (!activeTarget) return;
-    const related = e.relatedTarget?.closest?.(INTERACTIVE_SEL);
-    if (related !== activeTarget) {
-      if (hideTimer) clearTimeout(hideTimer);
-      hideTimer = setTimeout(hide, 55);
-    }
+    if (activeTarget && interactive(e.relatedTarget) !== activeTarget) timing.leave();
   };
 
+  /** @param {FocusEvent} e */
   const onFocusIn = (e) => {
-    const target = e.target?.closest?.(INTERACTIVE_SEL);
+    const target = interactive(e.target);
     if (target) showFor(target, true);
   };
 
@@ -307,6 +215,7 @@ export function createTooltipController({ onHoverChange = null } = {}) {
   document.addEventListener('focusout', hide);
   document.addEventListener('pointerdown', hide);
   window.addEventListener('scroll', hide, true);
+  window.addEventListener('blur', hide);
 
   function destroy() {
     hide();
@@ -316,9 +225,11 @@ export function createTooltipController({ onHoverChange = null } = {}) {
     document.removeEventListener('focusout', hide);
     document.removeEventListener('pointerdown', hide);
     window.removeEventListener('scroll', hide, true);
+    window.removeEventListener('blur', hide);
   }
 
   return {
+    /** @param {boolean} next */
     setEnabled(next) {
       enabled = Boolean(next);
       if (!enabled) hide();

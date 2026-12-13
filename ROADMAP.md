@@ -1,6 +1,6 @@
 # Skyline Studio roadmap
 
-**Next up — [architecture and maintenance](docs/architecture-plan.md).** Finish the internal work before expanding the editor. The linked plan tracks individual engineering tasks, including type checking, module boundaries, panel clipping and performance.
+**[Architecture and maintenance](docs/architecture-plan.md)** passed local verification on both interfaces. The hosted CI run remains open before feature work resumes.
 
 Tick each item when implemented and verified in the working tree. Check the [changelog](CHANGELOG.md) for released versions. Version headings indicate the intended sequence. Unscheduled proposals have no release commitment.
 
@@ -9,7 +9,9 @@ Tick each item when implemented and verified in the working tree. Check the [cha
 ### Architecture first
 
 - [x] Establish dependency checks and connect Ribbon directly to shared commands.
-- [ ] Complete the [architecture checklist](docs/architecture-plan.md) and verify an existing skyline renders independently of the editor.
+- [x] Verify an existing skyline renders independently of the editor.
+- [x] Complete the local [architecture checks](docs/architecture-plan.md) across Classic and Ribbon.
+- [ ] Confirm the hosted CI run for the architecture branch.
 
 ### Zone profiles and inheritance
 

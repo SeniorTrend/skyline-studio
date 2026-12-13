@@ -57,21 +57,23 @@ npm start
 
 Open [Classic Studio](http://localhost:4173/) or [Ribbon](http://localhost:4173/ribbon.html). The development server listens on all interfaces by default. Set `HOST=127.0.0.1` to limit it to your machine, or set `PORT` to use a different port.
 
-### Test and lint
+### Run the development checks
 
 ```sh
 npm ci --ignore-scripts
 npm test
 npm run lint -- --max-warnings=0
+npm run typecheck
 ```
 
-The [tests](tests/) use Node’s built-in test runner. For changes to shared controls, check both interfaces in a browser.
+The [tests](tests/) use Node’s built-in test runner. TypeScript checks JSDoc and the [domain contracts](src/types/) without emitting code. For changes to shared controls, check both interfaces in a browser. The [architecture checklist](docs/architecture-plan.md) records the test coverage and how to repeat the pan benchmark.
 
 ### Find your way around the code
 
 - [Building schema](src/buildingSchema.js) and [geometry](src/buildingGeometry.js) turn zone settings into floor elevations and outlines.
 - [Skyline generation](src/skylineGenerator.js) creates buildings from seeded settings.
-- [Rendering](src/render/) draws the scene. [UI controllers](src/ui/) connect both interfaces to the [application](src/app.js).
+- The [document reader](src/storage/document.js), [camera navigation](src/interaction/cameraNavigation.js) and [scene renderer](src/render/scene.js) work independently of the editor. See the [standalone fixture](tests/scene.test.js).
+- [Shared commands and workspace sessions](src/app/) coordinate edits, autosave and history. [UI controllers](src/ui/studio/) connect both interfaces in [app.js](src/app.js).
 - [Workspace storage](src/storage.js) manages savefiles. [Visual exports](src/export/visualExporter.js) produce drawings.
 
 ## License

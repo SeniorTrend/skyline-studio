@@ -32,12 +32,35 @@ describe('Lists shared by Classic and Ribbon', () => {
     assert.deepEqual(list.querySelectorAll('.roster-item-btn'), [first]);
   });
 
+  test('disposing Files detaches handlers and ignores pending import completion', async t => {
+    const doc = setupPanel(t);
+    const input = new PanelElement('input');
+    const menu = new PanelElement();
+    const save = new PanelElement('button');
+    const actions = [];
+    const pending = Promise.withResolvers();
+    input.files = [{ text: () => pending.promise }];
+    const panel = createFilesPanelController({
+      savesListEl: new PanelElement(), btnSaveNow: save, inputImportFile: input, exportSubmenuEl: menu,
+      callbacks: { onSaveNow: () => actions.push('save'), onAnnounce: () => actions.push('error') },
+    });
+    input.fire('change');
+    panel.destroy();
+    menu.hidden = false;
+    doc.dispatchEvent(new Event('click'));
+    save.fire('click');
+    pending.resolve('invalid JSON');
+    await pending.promise;
+    assert.deepEqual(actions, []);
+    assert.equal(menu.hidden, false);
+  });
+
   test('savefile rows retain checked controls and update actions after switching and sorting', t => {
     setupPanel(t);
     const list = new PanelElement();
     const actions = [];
     const panel = createFilesPanelController({
-      savesListEl: list, inputSaveName: {},
+      savesListEl: list, inputSaveName: new PanelElement('input'),
       callbacks: {
         onSwitchSave: key => actions.push(key),
         onReorderSave: (key, index) => actions.push([key, index]),

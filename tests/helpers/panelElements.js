@@ -29,6 +29,7 @@ export class PanelElement extends EventTarget {
     child.parentElement = this;
     return child;
   }
+  contains(node) { return node === this || this.children.some(child => child.contains(node)); }
   remove() {
     if (!this.parentElement) return;
     const siblings = this.parentElement.children;

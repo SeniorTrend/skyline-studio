@@ -47,6 +47,23 @@ describe('Shared Structure tab', () => {
     assert.deepEqual(edits, [['z2', { floors: 17 }], ['z2', { dividerMode: 'both' }]]);
   });
 
+  test('adding a zone above a focused row retains the control and updates movement availability', t => {
+    const { doc, tab, zonesListEl } = mount(t);
+    const tower = makeBuilding();
+    tab.render(tower);
+    const count = zonesListEl.querySelector('.zone-floors-input');
+    doc.activeElement = count;
+    count.value = '28';
+    tab.render(makeBuilding({
+      zones: [...tower.zones, { key: 'top', kind: 'mechanical', floors: 1, floorHeight: 6 }],
+    }));
+    const [top, middle] = zonesListEl.children;
+    assert.equal(middle.querySelector('.zone-floors-input'), count);
+    assert.equal(count.value, '28');
+    assert.equal(top.querySelector('.zone-card-controls').children[0].disabled, true);
+    assert.equal(middle.querySelector('.zone-card-controls').children[0].disabled, false);
+  });
+
   test('flush joins lock the footprint while taper sets own the manual angles', t => {
     const { tab, zonesListEl, taperGroupsListEl, edits } = mount(t);
     tab.render(makeBuilding({

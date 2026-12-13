@@ -1,3 +1,5 @@
+// @ts-check
+/** @import * as Domain from './types/domain.js' */
 // Deterministic procedural skyline generator (normal, uniform, and skyline distributions).
 
 import { HEIGHT_DISTRIBUTIONS, LIMITS, RANDOM_DEFAULTS } from './constants.js';
@@ -6,13 +8,21 @@ import { generateBuildingName, pickMainAvenue } from './nameBank.js';
 import { clamp, createSeededRng, roundTo, sampleTruncatedNormal } from './math.js';
 import { createDefaultZonesForTarget, normalizeBuilding } from './buildingSchema.js';
 
+/**
+ * @param {Domain.GeneratorOptions} countOrOptions
+ * @param {(() => number) | null} legacyRng
+ */
 function resolveGenerationOptions(countOrOptions, legacyRng) {
   let count;
+  /** @type {number} */
   let minHeight = RANDOM_DEFAULTS.MIN_HEIGHT;
+  /** @type {number} */
   let maxHeight = RANDOM_DEFAULTS.MAX_HEIGHT;
+  /** @type {Domain.GeneratorConfig['distribution']} */
   let distribution = RANDOM_DEFAULTS.DISTRIBUTION;
   let meanHeight = null;
   let stdDev = null;
+  /** @type {boolean} */
   let includeBackgroundLayer = RANDOM_DEFAULTS.INCLUDE_BACKGROUND_LAYER;
   let rng = Math.random;
 
@@ -34,7 +44,7 @@ function resolveGenerationOptions(countOrOptions, legacyRng) {
       minHeight,
       LIMITS.MAX_BUILDING_HEIGHT
     );
-    distribution = HEIGHT_DISTRIBUTIONS.includes(countOrOptions.distribution)
+    distribution = countOrOptions.distribution && HEIGHT_DISTRIBUTIONS.includes(countOrOptions.distribution)
       ? countOrOptions.distribution
       : RANDOM_DEFAULTS.DISTRIBUTION;
     if (countOrOptions.mean !== undefined && Number.isFinite(Number(countOrOptions.mean))) {
@@ -68,6 +78,9 @@ function resolveGenerationOptions(countOrOptions, legacyRng) {
  * Generates a deterministic or random skyline with configurable count (up to 100),
  * height range (50-400 m default, up to 1 km), statistical distribution (normal by default),
  * optional two-layer depth, and seed.
+ * @param {Domain.GeneratorOptions} [countOrOptions]
+ * @param {(() => number) | null} [legacyRng]
+ * @returns {Domain.Building[]}
  */
 export function generateRandomSkyline(countOrOptions = RANDOM_DEFAULTS.COUNT, legacyRng = null) {
   const {
@@ -80,6 +93,7 @@ export function generateRandomSkyline(countOrOptions = RANDOM_DEFAULTS.COUNT, le
   const effectiveStdDev =
     stdDev !== null ? stdDev : Math.max(15, roundTo(heightSpan * 0.24, 0));
 
+  /** @type {Domain.Building[]} */
   const buildings = [];
   const usedNames = new Set();
   const fgCount = includeBackgroundLayer && count >= 4 ? Math.ceil(count * 0.62) : count;
@@ -102,6 +116,10 @@ export function generateRandomSkyline(countOrOptions = RANDOM_DEFAULTS.COUNT, le
     return null;
   }
 
+  /**
+   * @param {number} i
+   * @param {number} total
+   */
   function sampleHeightForIndex(i, total) {
     if (distribution === 'normal') {
       return roundTo(
@@ -126,6 +144,11 @@ export function generateRandomSkyline(countOrOptions = RANDOM_DEFAULTS.COUNT, le
     return roundTo(clamp(minHeight + heightSpan * baseRatio, minHeight, maxHeight), 0);
   }
 
+  /**
+   * @param {string} layer
+   * @param {number} layerCount
+   * @param {number} startX
+   */
   function buildLayerPass(layer, layerCount, startX) {
     let cursorX = startX;
     for (let i = 0; i < layerCount; i++) {

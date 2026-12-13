@@ -1,9 +1,13 @@
+// @ts-check
+/** @import * as Domain from '../types/domain.js' */
+/** @import * as Doc from '../types/document.js' */
 // Boundary between portable documents and the computed building model.
 import { LIMITS } from '../constants.js';
 import { generateRandomSeedString } from '../math.js';
 import { normalizeBuilding, normalizeRandomConfig } from '../buildingSchema.js';
 import { validateImportText } from './importValidator.js';
 
+/** @returns {Doc.Config} */
 export function createDefaultConfig() {
   return {
     randomConfig: normalizeRandomConfig({}, generateRandomSeedString()),
@@ -11,6 +15,10 @@ export function createDefaultConfig() {
   };
 }
 
+/**
+ * @param {Domain.AuthoredBuilding} b
+ * @returns {Domain.AuthoredBuilding}
+ */
 export function serializeBuildingForSave(b) {
   return {
     key: b.key,
@@ -31,6 +39,10 @@ export function serializeBuildingForSave(b) {
   };
 }
 
+/**
+ * @param {Doc.ConfigInput | undefined} raw
+ * @returns {Doc.Config}
+ */
 export function normalizeConfig(raw, fallbackSeed = generateRandomSeedString()) {
   return {
     randomConfig: normalizeRandomConfig(raw?.randomConfig, fallbackSeed),
@@ -48,6 +60,13 @@ export function normalizeConfig(raw, fallbackSeed = generateRandomSeedString()) 
   };
 }
 
+/**
+ * @param {Doc.DocumentInput} raw
+ * @param {string} fallbackKey
+ * @param {string} updatedAt
+ * @param {string} [fallbackSeed]
+ * @returns {Doc.ResolvedDocument}
+ */
 function resolveSave(raw, fallbackKey, updatedAt, fallbackSeed) {
   const rawBuildings = Array.isArray(raw?.buildings) ? raw.buildings : [];
   const buildings = rawBuildings
@@ -63,17 +82,25 @@ function resolveSave(raw, fallbackKey, updatedAt, fallbackSeed) {
   };
 }
 
+/**
+ * @param {Doc.DocumentInput} raw
+ * @returns {Doc.SkylineDocument}
+ */
 export function normalizeSavefile(raw, fallbackKey = 'save-1') {
   const save = resolveSave(raw, fallbackKey, new Date().toISOString());
   return { ...save, buildings: save.buildings.map(serializeBuildingForSave) };
 }
 
+/**
+ * @param {string} jsonText
+ * @returns {Doc.ImportResult}
+ */
 export function parseSkylineImport(jsonText) {
   const validation = validateImportText(jsonText);
   if (!validation.ok) {
     throw Object.assign(new Error(validation.message), { errorCode: validation.errorCode });
   }
-  return validation;
+  return /** @type {Doc.ImportResult} */ (validation);
 }
 
 /**
@@ -83,13 +110,11 @@ export function parseSkylineImport(jsonText) {
  */
 export function readSkylineDocument(jsonText) {
   const { kind, data } = parseSkylineImport(jsonText);
-  let save = data;
-  if (kind === 'workspace') {
-    const selectedKey = data.activeSaveKey || data.defaultSaveKey;
-    save = data.saves.find(item => item?.key === selectedKey) ?? data.saves[0];
-    if (!Array.isArray(save?.buildings)) {
-      throw Object.assign(new Error('Workspace has no readable save.'), { errorCode: 'invalid' });
-    }
+  if (kind === 'save') return resolveSave(data, 'save-1', '', '');
+  const selectedKey = data.activeSaveKey || data.defaultSaveKey;
+  const save = data.saves.find(item => item?.key === selectedKey) ?? data.saves[0];
+  if (!Array.isArray(save?.buildings)) {
+    throw Object.assign(new Error('Workspace has no readable save.'), { errorCode: 'invalid' });
   }
   return resolveSave(save, 'save-1', '', '');
 }

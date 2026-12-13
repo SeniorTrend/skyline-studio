@@ -1,3 +1,5 @@
+// @ts-check
+/** @import * as Domain from './types/domain.js' */
 // Reactive in-memory building store with zone CRUD, lobby protection, bounds, and hit-testing.
 
 import { LIMITS, ZONE_KINDS } from './constants.js';
@@ -16,6 +18,10 @@ import {
   normalizeZone,
 } from './buildingSchema.js';
 
+/**
+ * @param {Domain.BuildingInput[]} [initialBuildings]
+ * @param {{ maxBuildings?: number }} [options]
+ */
 export function createBuildingStore(
   initialBuildings = [],
   { maxBuildings = LIMITS.MAX_BUILDINGS_PER_SAVE } = {}
@@ -26,6 +32,7 @@ export function createBuildingStore(
       : Math.max(1, Math.floor(Number(maxBuildings) || LIMITS.MAX_BUILDINGS_PER_SAVE));
   const layerVersions = Object.create(null);
 
+  /** @param {string} layer */
   function bumpLayer(layer) {
     if (!layer) return;
     layerVersions[layer] = (layerVersions[layer] || 0) + 1;
@@ -41,6 +48,7 @@ export function createBuildingStore(
     return buildings;
   }
 
+  /** @param {string} key */
   function getByKey(key) {
     return buildings.find((b) => b.key === key) || null;
   }
@@ -53,6 +61,7 @@ export function createBuildingStore(
     return key;
   }
 
+  /** @param {Domain.Building} building */
   function nextZoneKey(building) {
     let n = building.zones.length + 1;
     while (building.zones.some((z) => z.key === `zone-${n}`)) {
@@ -67,6 +76,7 @@ export function createBuildingStore(
     return roundTo(rightmost + 20, 1);
   }
 
+  /** @param {Domain.BuildingInput} [partial] */
   function add(partial = {}, rng = Math.random) {
     if (buildings.length >= effectiveMax) return null;
     const key = nextKey();
@@ -110,49 +120,61 @@ export function createBuildingStore(
     return building;
   }
 
+  /**
+   * @param {string} key
+   * @param {Domain.BuildingInput} patch
+   * @returns {Domain.Building | null}
+   */
   function update(key, patch) {
-    let updated = null;
-    let prevLayer = null;
-    buildings = buildings.map((b) => {
-      if (b.key !== key) return b;
-      prevLayer = b.layer;
-      const safePatch = { ...patch };
-      // Enforce Site Width Lock (#15, #16): locked allows expanding freely up to 200m,
-      // but prevents shrinking site below largest structural width
-      if (safePatch.width !== undefined) {
-        const isLocked =
-          safePatch.siteWidthLocked !== undefined
-            ? Boolean(safePatch.siteWidthLocked)
-            : b.siteWidthLocked !== false;
-        if (isLocked && Array.isArray(b.zoneGeometries) && b.zoneGeometries.length > 0) {
-          const largestZoneW = Math.max(
-            ...b.zoneGeometries.map((z) => Math.max(z.baseWidth || z.width || 0, z.topWidth || 0))
-          );
-          if (Number(safePatch.width) < largestZoneW) {
-            safePatch.width = largestZoneW;
-          }
-        }
-      }
-      const mergedBulkhead = safePatch.bulkhead ? { ...b.bulkhead, ...safePatch.bulkhead } : b.bulkhead;
-      updated = normalizeBuilding(
-        { ...b, ...safePatch, key: b.key, bulkhead: mergedBulkhead, floors: b.floors },
-        b.key
-      );
-      return updated;
-    });
-    if (updated) {
-      bumpLayer(updated.layer);
-      if (prevLayer && prevLayer !== updated.layer) {
-        bumpLayer(prevLayer);
-      }
-    }
+    const current = getByKey(key);
+    if (!current) return null;
+    const updated = mergeBuilding(current, patch);
+    buildings = buildings.map(building => building === current ? updated : building);
+    bumpLayer(updated.layer);
+    if (current.layer !== updated.layer) bumpLayer(current.layer);
     return updated;
   }
 
+  /**
+   * Bulkhead patches merge individual dimensions. Zone and Taper Set arrays
+   * are replaced as a whole after the keyed edit methods update one record.
+   * @param {Domain.Building} b
+   * @param {Domain.BuildingInput} patch
+   */
+  function mergeBuilding(b, patch) {
+    const safePatch = { ...patch };
+    // Enforce Site Width Lock (#15, #16): locked allows expanding freely up to 200m,
+    // but prevents shrinking site below largest structural width
+    if (safePatch.width !== undefined) {
+      const isLocked =
+        safePatch.siteWidthLocked !== undefined
+          ? Boolean(safePatch.siteWidthLocked)
+          : b.siteWidthLocked !== false;
+      if (isLocked && Array.isArray(b.zoneGeometries) && b.zoneGeometries.length > 0) {
+        const largestZoneW = Math.max(
+          ...b.zoneGeometries.map((z) => Math.max(z.baseWidth || z.width || 0, z.topWidth || 0))
+        );
+        if (Number(safePatch.width) < largestZoneW) {
+          safePatch.width = largestZoneW;
+        }
+      }
+    }
+    const mergedBulkhead = safePatch.bulkhead ? { ...b.bulkhead, ...safePatch.bulkhead } : b.bulkhead;
+    return normalizeBuilding(
+      { ...b, ...safePatch, key: b.key, bulkhead: mergedBulkhead, floors: b.floors },
+      b.key
+    );
+  }
+
+  /**
+   * @param {string} buildingKey
+   * @param {Domain.ZoneInput} [zoneSpec]
+   * @param {number | null} [insertIndex]
+   */
   function addZone(buildingKey, zoneSpec = {}, insertIndex = null) {
     const b = getByKey(buildingKey);
     if (!b) return null;
-    const kind = ZONE_KINDS.includes(zoneSpec.kind) ? zoneSpec.kind : 'occupied';
+    const kind = ZONE_KINDS.find(value => value === zoneSpec.kind) ?? 'occupied';
     let label = zoneSpec.label;
     if (!label) {
       if (kind === 'mechanical') label = getNextMechanicalZoneLabel(b.zones);
@@ -160,13 +182,16 @@ export function createBuildingStore(
       else label = getNextOccupiedZoneLabel(b.zones);
     }
 
+    let defaultHeight = 4.2;
+    if (kind === 'mechanical') defaultHeight = 6;
+    if (kind === 'lobby') defaultHeight = 7.5;
     const newZone = normalizeZone(
       {
         key: nextZoneKey(b),
         label,
         kind,
         floors: zoneSpec.floors ?? (kind === 'occupied' ? 8 : 1),
-        floorHeight: zoneSpec.floorHeight ?? { mechanical: 6, lobby: 7.5, occupied: 4.2 }[kind],
+        floorHeight: zoneSpec.floorHeight ?? defaultHeight,
         width: zoneSpec.width ?? null,
         offsetRatio: zoneSpec.offsetRatio ?? 0.5,
         taperLeftDeg: zoneSpec.taperLeftDeg ?? 0,
@@ -209,6 +234,11 @@ export function createBuildingStore(
     return update(buildingKey, { zones: nextZones });
   }
 
+  /**
+   * @param {string} buildingKey
+   * @param {string} zoneKey
+   * @param {Domain.ZoneInput} patch
+   */
   function updateZone(buildingKey, zoneKey, patch) {
     const b = getByKey(buildingKey);
     if (!b) return null;
@@ -265,6 +295,10 @@ export function createBuildingStore(
     return update(buildingKey, { width: nextSiteWidth, zones: nextZones });
   }
 
+  /**
+   * @param {string} buildingKey
+   * @param {string} zoneKey
+   */
   function removeZone(buildingKey, zoneKey) {
     const b = getByKey(buildingKey);
     if (!b || b.zones.length <= 1) return null;
@@ -275,6 +309,11 @@ export function createBuildingStore(
     return update(buildingKey, { zones: nextZones });
   }
 
+  /**
+   * @param {string} buildingKey
+   * @param {string} zoneKey
+   * @param {number} delta
+   */
   function moveZone(buildingKey, zoneKey, delta) {
     const b = getByKey(buildingKey);
     if (!b) return null;
@@ -291,6 +330,10 @@ export function createBuildingStore(
     return update(buildingKey, { zones: nextZones });
   }
 
+  /**
+   * @param {string} buildingKey
+   * @param {Domain.TaperInput} [spec]
+   */
   function addTaperGroup(buildingKey, spec = {}) {
     const b = getByKey(buildingKey);
     if (!b) return null;
@@ -307,6 +350,11 @@ export function createBuildingStore(
     });
   }
 
+  /**
+   * @param {string} buildingKey
+   * @param {string} groupKey
+   * @param {Domain.TaperInput} patch
+   */
   function updateTaperGroup(buildingKey, groupKey, patch) {
     const b = getByKey(buildingKey);
     if (!b) return null;
@@ -316,6 +364,10 @@ export function createBuildingStore(
     return update(buildingKey, { taperGroups: nextGroups });
   }
 
+  /**
+   * @param {string} buildingKey
+   * @param {string} groupKey
+   */
   function removeTaperGroup(buildingKey, groupKey) {
     const b = getByKey(buildingKey);
     if (!b) return null;
@@ -326,6 +378,10 @@ export function createBuildingStore(
     return update(buildingKey, { taperGroups: nextGroups, zones: nextZones });
   }
 
+  /**
+   * @param {string} buildingKey
+   * @param {string | null} groupKey
+   */
   function assignTaperGroupToZones(buildingKey, groupKey, { includeLobby = false } = {}) {
     const b = getByKey(buildingKey);
     if (!b) return null;
@@ -340,6 +396,7 @@ export function createBuildingStore(
     return update(buildingKey, { zones: nextZones });
   }
 
+  /** @param {string} key */
   function remove(key) {
     const target = buildings.find((b) => b.key === key);
     if (!target) return false;
@@ -348,6 +405,7 @@ export function createBuildingStore(
     return true;
   }
 
+  /** @param {Domain.BuildingInput[]} nextList */
   function replaceAll(nextList) {
     const affected = new Set(buildings.map((b) => b.layer));
     buildings = nextList
@@ -367,6 +425,10 @@ export function createBuildingStore(
     return getBuildingsBounds(buildings);
   }
 
+  /**
+   * @param {number} worldX
+   * @param {number} worldY
+   */
   function hitTest(worldX, worldY) {
     return hitTestBuildings(buildings, worldX, worldY);
   }

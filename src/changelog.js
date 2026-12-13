@@ -3,8 +3,35 @@
 
 export const CHANGELOG_ENTRIES = Object.freeze([
   {
-    version: 'v0.8.1',
+    version: 'v0.8.2',
     badge: 'Current',
+    date: '2026-12-13',
+    items: [
+      {
+        title: 'Independent zone inheritance',
+        body: 'In Settings, choose separately whether new zones inherit setbacks and taper angles. Saved zones stay unchanged.',
+      },
+      {
+        title: 'Mechanical floors',
+        body: 'With taper inheritance on, new mechanical zones continue both angles from the zone below.',
+      },
+      {
+        title: 'Optional overhangs',
+        body: 'Enable inherited overhangs to repeat wider or offset zones within site and bearing limits.',
+      },
+      {
+        title: 'Classic and Ribbon',
+        body: 'Narrow panels prioritize building names. Switching saves keeps undo history with the right skyline.',
+      },
+      {
+        title: 'Classic View menu',
+        body: 'Clicking the View label or icon a second time now closes the menu reliably.',
+      },
+    ],
+  },
+  {
+    version: 'v0.8.1',
+    badge: 'Previous',
     date: '2026-12-12',
     items: [
       {

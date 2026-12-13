@@ -6,6 +6,22 @@ import { makeBuilding } from './helpers/fixtures.js';
 import { PanelElement, setupPanel } from './helpers/panelElements.js';
 
 describe('Lists shared by Classic and Ribbon', () => {
+  test('disposing the Outliner detaches persistent controls and removes its rows', t => {
+    setupPanel(t);
+    const list = new PanelElement();
+    const clear = new PanelElement();
+    let requests = 0;
+    const panel = createBuildingListController({
+      listContainerEl: list, countEl: {}, emptyEl: {}, filterBtns: [], allModeBtns: [],
+      allModeRowEl: {}, btnClearAll: clear, onRequestClearAll: () => requests++,
+    });
+    panel.render([makeBuilding()], null);
+    panel.destroy();
+    clear.fire('click');
+    assert.equal(requests, 0);
+    assert.equal(list.children.length, 0);
+  });
+
   test('Outliner retains connected controls and uses current building data after edits', t => {
     setupPanel(t);
     const list = new PanelElement();
@@ -30,6 +46,27 @@ describe('Lists shared by Classic and Ribbon', () => {
     assert.equal(list.querySelector('.roster-item-btn'), second);
     panel.render([other], null);
     assert.deepEqual(list.querySelectorAll('.roster-item-btn'), [first]);
+  });
+
+  test('a late file read cannot import into a new document or show a stale diagnostic', async t => {
+    setupPanel(t);
+    const input = new PanelElement('input');
+    const pending = Promise.withResolvers();
+    input.files = [{ text: () => pending.promise }];
+    const messages = [];
+    const panel = createFilesPanelController({
+      savesListEl: new PanelElement(), inputSaveName: new PanelElement(), inputImportFile: input,
+      callbacks: { onAnnounce: error => messages.push(error), onImportJson: text => messages.push(text) },
+    });
+    const saves = [{ key: 'a', buildings: [] }, { key: 'b', buildings: [] }];
+    panel.render({ saves, activeSaveKey: 'a' });
+    input.fire('change');
+    panel.render({ saves, activeSaveKey: 'b' });
+    panel.render({ saves, activeSaveKey: 'a' });
+    pending.resolve('invalid JSON');
+    await pending.promise;
+    assert.deepEqual(messages, []);
+    panel.destroy();
   });
 
   test('disposing Files detaches handlers and ignores pending import completion', async t => {

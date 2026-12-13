@@ -1,32 +1,42 @@
+// @ts-check
+/** @import * as Editor from '../../types/editor.js' */
+/** @import * as Domain from '../../types/domain.js' */
 import { numberField } from './numberField.js';
 import { getTaperGroupResolvedAngle } from '../../buildingGeometry.js';
 import { LIMITS } from '../../constants.js';
 
+/** @param {Editor.TabOptions} options */
 export function createTaperGroups({ taperGroupsListEl, taperGroupsEmptyEl, callbacks }) {
   let renderedGroupsSignature = '';
 
+  /**
+   * @param {HTMLElement} card
+   * @param {Domain.TaperGroup} taperGroup
+   * @param {Domain.Building} building
+   */
   function syncTaperGroup(card, taperGroup, building) {
-    card.querySelector('.zone-divider-select').setAttribute('aria-label', `${taperGroup.name} rule mode`);
-    card.querySelector('.btn-danger').setAttribute('aria-label', `Delete ${taperGroup.name}`);
-    const nameIn = card.querySelector('.taper-group-name-input');
+    card.querySelector('.zone-divider-select')?.setAttribute('aria-label', `${taperGroup.name} rule mode`);
+    card.querySelector('.btn-danger')?.setAttribute('aria-label', `Delete ${taperGroup.name}`);
+    const nameIn = /** @type {HTMLInputElement | null} */ (card.querySelector('.taper-group-name-input'));
     if (nameIn && document.activeElement !== nameIn) nameIn.value = taperGroup.name;
-    const lIn = card.querySelector('.tg-left-deg-input');
+    const lIn = /** @type {HTMLInputElement | null} */ (card.querySelector('.tg-left-deg-input'));
     if (lIn && document.activeElement !== lIn) lIn.value = String(taperGroup.taperLeftDeg);
-    const rIn = card.querySelector('.tg-right-deg-input');
+    const rIn = /** @type {HTMLInputElement | null} */ (card.querySelector('.tg-right-deg-input'));
     if (rIn && document.activeElement !== rIn) {
       rIn.value = String(taperGroup.symmetric ? taperGroup.taperLeftDeg : taperGroup.taperRightDeg);
     }
-    const twIn = card.querySelector('.tg-target-top-input');
+    const twIn = /** @type {HTMLInputElement | null} */ (card.querySelector('.tg-target-top-input'));
     if (twIn && document.activeElement !== twIn) twIn.value = String(taperGroup.targetTopWidth);
     const solvedBadge = card.querySelector('.tg-solved-badge');
     if (solvedBadge) {
       const resolved = getTaperGroupResolvedAngle(building, taperGroup.key);
       solvedBadge.textContent = `= ${resolved.leftDeg.toFixed(1)}° / side`;
     }
-    const flushCheck = card.querySelector('.tg-flush-check');
+    const flushCheck = /** @type {HTMLInputElement | null} */ (card.querySelector('.tg-flush-check'));
     if (flushCheck) flushCheck.checked = Boolean(taperGroup.followBelow);
   }
 
+  /** @param {Domain.Building} building */
   function buildTaperGroupCards(building) {
     if (!taperGroupsListEl) return;
     taperGroupsListEl.innerHTML = '';
@@ -67,7 +77,7 @@ export function createTaperGroups({ taperGroupsListEl, taperGroupsEmptyEl, callb
         modeSelect.appendChild(opt);
       }
       modeSelect.addEventListener('change', () => {
-        callbacks.onUpdateTaperGroup?.(taperGroup.key, { mode: modeSelect.value });
+        callbacks.onUpdateTaperGroup?.(taperGroup.key, { mode: /** @type {Domain.TaperGroup['mode']} */ (modeSelect.value) });
       });
 
       const btnRemoveGrp = document.createElement('button');
@@ -166,18 +176,20 @@ export function createTaperGroups({ taperGroupsListEl, taperGroupsEmptyEl, callb
     }
   }
 
+  /** @param {Domain.Building} building */
   function updateTaperGroupCardsInPlace(building) {
     if (!taperGroupsListEl) return;
     const groups = building.taperGroups || [];
     if (taperGroupsEmptyEl) taperGroupsEmptyEl.hidden = groups.length > 0;
     const byKey = new Map(groups.map((g) => [g.key, g]));
-    for (const card of taperGroupsListEl.querySelectorAll('.taper-group-card')) {
-      const taperGroup = byKey.get(card.dataset.groupKey);
+    for (const card of /** @type {NodeListOf<HTMLElement>} */ (taperGroupsListEl.querySelectorAll('.taper-group-card'))) {
+      const taperGroup = byKey.get(card.dataset.groupKey || '');
       if (!taperGroup) continue;
       syncTaperGroup(card, taperGroup, building);
     }
   }
 
+  /** @param {Domain.Building} selected */
   function render(selected) {
     const taperGroupSignature = `${selected.key}:${(selected.taperGroups || [])
       .map((g) => `${g.key}:${g.mode}:${g.symmetric}`)
@@ -191,6 +203,7 @@ export function createTaperGroups({ taperGroupsListEl, taperGroupsEmptyEl, callb
   }
 
   function reset() {
+    taperGroupsListEl?.replaceChildren();
     renderedGroupsSignature = '';
   }
 

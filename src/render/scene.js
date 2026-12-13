@@ -139,7 +139,8 @@ function describeFrame(state) {
 function drawCachedScene(ctx, cache, frame) {
   const { buildingsVersion, viewKey, pixelW, pixelH, W, H, dpr } = frame;
   const buffer = cache.getContext(pixelW, pixelH);
-  if (!buffer) {
+  const surface = cache.getCanvas();
+  if (!buffer || !surface) {
     paintScene(ctx, frame);
     return;
   }
@@ -152,7 +153,7 @@ function drawCachedScene(ctx, cache, frame) {
     buffer.restore();
     cache.markKey(sceneKey);
   }
-  ctx.drawImage(cache.getCanvas(), 0, 0, W, H);
+  ctx.drawImage(surface, 0, 0, W, H);
 }
 
 /**
@@ -163,7 +164,8 @@ function drawCachedScene(ctx, cache, frame) {
 function drawLayeredScene(ctx, pool, frame) {
   const { pixelW, pixelH, viewKey, orderedLayers, W, H, dpr } = frame;
   const backdrop = pool.getContext(BACKDROP_LAYER_KEY, pixelW, pixelH);
-  if (!backdrop) {
+  const sky = pool.getCanvas(BACKDROP_LAYER_KEY);
+  if (!backdrop || !sky) {
     paintScene(ctx, frame);
     return;
   }
@@ -173,13 +175,14 @@ function drawLayeredScene(ctx, pool, frame) {
     renderBackdrop(backdrop, frame);
     pool.markKey(BACKDROP_LAYER_KEY, viewKey);
   }
-  ctx.drawImage(pool.getCanvas(BACKDROP_LAYER_KEY), 0, 0, W, H);
+  ctx.drawImage(sky, 0, 0, W, H);
 
   for (const layer of orderedLayers) {
     const version = frame.layerVersions?.[layer] ?? frame.buildingsVersion;
     const key = `${version}|${viewKey}`;
     const buffer = pool.getContext(layer, pixelW, pixelH);
-    if (!buffer) {
+    const layerCanvas = pool.getCanvas(layer);
+    if (!buffer || !layerCanvas) {
       renderBuildingsPass(ctx, layer, frame);
       continue;
     }
@@ -192,7 +195,7 @@ function drawLayeredScene(ctx, pool, frame) {
       buffer.restore();
       pool.markKey(layer, key);
     }
-    ctx.drawImage(pool.getCanvas(layer), 0, 0, W, H);
+    ctx.drawImage(layerCanvas, 0, 0, W, H);
   }
 }
 

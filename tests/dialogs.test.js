@@ -10,6 +10,19 @@ class TestDialog extends EventTarget {
 }
 
 describe('Destructive prompts', () => {
+  test('switching documents cancels even a non-modal deletion awaiting confirmation', () => {
+    const deleteWarnDialog = new TestDialog();
+    const btnConfirmDeleteWarn = new EventTarget();
+    const dialogs = createDialogsController({ deleteWarnDialog, btnConfirmDeleteWarn });
+    let removed = false;
+    dialogs.openDeleteBuildingConfirm({ buildingName: 'Old file', onConfirm: () => { removed = true; } });
+    dialogs.cancelDelete();
+    assert.equal(deleteWarnDialog.open, false);
+    btnConfirmDeleteWarn.dispatchEvent(new Event('click'));
+    assert.equal(removed, false);
+    dialogs.destroy();
+  });
+
   test('Escape consumes the keystroke and cancels the pending operation before close fires', () => {
     const confirmClearDialog = new TestDialog();
     const confirmReplaceDialog = new TestDialog();
@@ -47,4 +60,17 @@ describe('Destructive prompts', () => {
     btnConfirmDeleteWarn.dispatchEvent(new Event('click'));
     assert.equal(confirmed, 1);
   });
+});
+
+test('destroy drops an open prompt without running its action on a later click', () => {
+  const btnConfirmReplace = new EventTarget();
+  const confirmReplaceDialog = new TestDialog();
+  const dialogs = createDialogsController({
+    btnConfirmReplace, confirmReplaceDialog, replaceDialogTitle: {}, replaceDialogDesc: {},
+    btnConfirmClear: new EventTarget(), btnCloseChangelog: new EventTarget(),
+  });
+  dialogs.openReplaceConfirm({ onConfirm: () => assert.fail('stale action') });
+  dialogs.destroy();
+  assert.equal(confirmReplaceDialog.open, false);
+  btnConfirmReplace.dispatchEvent(new Event('click'));
 });

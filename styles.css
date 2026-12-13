@@ -578,14 +578,14 @@ input[type="range"]::-moz-range-thumb {
 /* Per-Window Docked Mode (flush CAD/Figma pane beside canvas) */
 .panel-sidebar.is-docked {
   inline-size: var(--sidebar-width);
-  flex: 0 0 var(--sidebar-width);
+  flex: 0 0 auto;
   block-size: 100%;
   border-right: 1px solid var(--border);
 }
 
 .panel-editor.is-docked {
   inline-size: var(--editor-width);
-  flex: 0 0 var(--editor-width);
+  flex: 0 0 auto;
   block-size: 100%;
   border-left: 1px solid var(--border);
 }

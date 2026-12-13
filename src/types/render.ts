@@ -39,3 +39,33 @@ export interface BuildingPaintOptions {
 export interface SceneOptions {
   createCanvas?: () => HTMLCanvasElement | null;
 }
+
+export type Measurement = ReturnType<typeof import('../drafting/draftingTools.js').computeMeasurement>
+export interface EditorFrame extends SceneState {
+  selectedBuildingKey?: string | null
+  hoveredBuildingKey?: string | null
+  highlightedZoneKey?: string | null
+  isResizingWidth?: boolean
+  smartGuides?: import('./interaction.js').SmartGuide[] | null
+  measurement?: Measurement | null
+  pointerWorld?: import('./interaction.js').Point | null
+  hoverCallouts?: boolean
+}
+
+export type Tone = Omit<(typeof import('../palettes.js').DAYTIME_TONES)[number], 'key' | 'label'>
+export type RoofBounds = ReturnType<typeof import('../buildingGeometry.js').getBulkheadRect>
+export type ScreenBounds = {left: number, right: number, top: number, bottom: number}
+export type ScreenProfile = {baseLeft: number, baseRight: number, topLeft: number, topRight: number}
+export type ScreenBox = ScreenBounds & {widthPx: number, heightPx: number}
+export type ZoneBox = ScreenBox & ScreenProfile & {isTapered: boolean}
+export interface BuildingFrame extends ScreenBox {
+  building: Building
+  camera: Camera
+  dpr: number
+  flags: BuildingPaintOptions
+  hairline: number
+  tone: Tone
+  bulkhead: RoofBounds
+  stepped: boolean
+  boxes: ZoneBox[]
+}

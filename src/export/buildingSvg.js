@@ -1,3 +1,5 @@
+// @ts-check
+/** @import {Building, ZoneGeometry} from '../types/domain.js' */
 import { getTone, resolveHighContrastTone } from '../palettes.js';
 import {
   computeStructureMetrics,
@@ -6,10 +8,12 @@ import {
 } from '../buildingGeometry.js';
 import { computeSteppedSilhouetteSegments } from '../geometry/silhouette.js';
 
+/** @param {string} toneKey */
 function resolveTone(toneKey, { highContrast = false, isDusk = false } = {}) {
   return highContrast ? resolveHighContrastTone(toneKey, { isDusk }) : getTone(toneKey);
 }
 
+/** @param {unknown} str */
 function escXml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -18,6 +22,7 @@ function escXml(str) {
     .replace(/"/g, '&quot;');
 }
 
+/** @param {number} n */
 function fmt(n) {
   return Number(n).toFixed(2);
 }
@@ -26,6 +31,7 @@ function fmt(n) {
  * Exports a single isolated building to crisp vector SVG at exact 1:1 metric scale (1 px/unit = 1 m).
  * Pure DOM-free builder (Node-testable).
  */
+/** @param {Building} building */
 export function exportBuildingToSvg(building, { highContrast = false, isDusk = false, paddingM = 16 } = {}) {
   if (!building) return '';
   const tone = resolveTone(building.tone, { highContrast, isDusk });
@@ -41,7 +47,9 @@ export function exportBuildingToSvg(building, { highContrast = false, isDusk = f
   const svgH = Math.max(10, Math.ceil(maxY + paddingM * 2));
   const groundY = svgH - paddingM;
 
+  /** @param {number} worldX */
   const toSvgX = (worldX) => worldX - originX;
+  /** @param {number} wy */
   const toSvgY = (wy) => groundY - wy;
 
   const zoneGeometries = Array.isArray(building.zoneGeometries) ? building.zoneGeometries : [];
@@ -70,7 +78,10 @@ export function exportBuildingToSvg(building, { highContrast = false, isDusk = f
     defs.push(
       `<clipPath id="zoneClip-${zoneIndex}"><polygon points="${fmt(baseLeft)},${fmt(bot)} ${fmt(baseRight)},${fmt(bot)} ${fmt(topRight)},${fmt(top)} ${fmt(topLeft)},${fmt(top)}"/></clipPath>`
     );
-    return { zoneGeometry, zoneIndex, baseLeft, baseRight, topLeft, topRight, bottom: bot, top };
+    return {
+      zoneGeometry, zoneIndex, baseLeft, baseRight, topLeft, topRight, bottom: bot, top,
+      left: Math.min(baseLeft, topLeft), right: Math.max(baseRight, topRight),
+    };
   });
 
   const parts = [];
@@ -120,9 +131,10 @@ export function exportBuildingToSvg(building, { highContrast = false, isDusk = f
     `</svg>\n`
   );
 
+  /** @param {typeof zonePolys[number]} p @param {ZoneGeometry} zoneGeometry */
   function appendLobby(p, zoneGeometry) {
-    const zoneLeft = Math.min(p.baseLeft, p.topLeft);
-    const zoneRight = Math.max(p.baseRight, p.topRight);
+    const zoneLeft = p.left;
+    const zoneRight = p.right;
     const zoneWidth = Math.max(2, zoneRight - zoneLeft);
     const lobbyMeters = zoneGeometry.width || building.width;
     const bayCount = Math.floor(lobbyMeters / (lobbyMeters >= 48 ? 6.5 : 5.0));
@@ -141,9 +153,10 @@ export function exportBuildingToSvg(building, { highContrast = false, isDusk = f
     );
   }
 
+  /** @param {typeof zonePolys[number]} p @param {Extract<ZoneGeometry, {kind: 'mechanical'}>} zoneGeometry */
   function appendMechanicalBand(p, zoneGeometry) {
-    const zoneLeft = Math.min(p.baseLeft, p.topLeft);
-    const zoneRight = Math.max(p.baseRight, p.topRight);
+    const zoneLeft = p.left;
+    const zoneRight = p.right;
     const zoneWidth = Math.max(2, zoneRight - zoneLeft);
     const zoneHeight = Math.max(2, p.bottom - p.top);
     const style = zoneGeometry.mechStyle || 'barcode';

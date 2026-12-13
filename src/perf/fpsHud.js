@@ -1,3 +1,4 @@
+// @ts-check
 import { classifyFpsHealth, createFpsTracker } from './frameTiming.js';
 
 const HUD_STATES = Object.freeze({ OFF: 'OFF', RUNNING: 'RUNNING' });
@@ -8,15 +9,22 @@ const HEALTH_STROKE = Object.freeze({
   low: '#ef4444',
 });
 
+/** @param {{badgeEl?: HTMLElement | null, updateIntervalMs?: number}} [options] */
 export function createFpsHudController({ badgeEl, updateIntervalMs = 250 } = {}) {
   const tracker = createFpsTracker({ maxHistory: 24 });
+  /** @type {typeof HUD_STATES[keyof typeof HUD_STATES]} */
   let state = HUD_STATES.OFF;
+  /** @type {number | null} */
   let frameRequest = null;
   let lastPaintMs = 0;
 
+  /** @type {HTMLSpanElement | null} */
   let fpsEl = null;
+  /** @type {HTMLCanvasElement | null} */
   let sparkCanvas = null;
+  /** @type {CanvasRenderingContext2D | null} */
   let sparkCtx = null;
+  /** @type {HTMLSpanElement | null} */
   let metaEl = null;
 
   function ensureDom() {
@@ -40,6 +48,7 @@ export function createFpsHudController({ badgeEl, updateIntervalMs = 250 } = {})
     badgeEl.append(fpsEl, sparkCanvas, metaEl);
   }
 
+  /** @param {number[]} history @param {keyof typeof HEALTH_STROKE} health */
   function drawSparkline(history, health) {
     if (!sparkCtx || !sparkCanvas) return;
     const w = sparkCanvas.width;
@@ -62,9 +71,11 @@ export function createFpsHudController({ badgeEl, updateIntervalMs = 250 } = {})
     sparkCtx.stroke();
   }
 
+  /** @param {number} nowMs */
   function renderBadge(nowMs) {
     if (!badgeEl) return;
     ensureDom();
+    if (!fpsEl || !metaEl) return;
     const m = tracker.getMetrics(nowMs, { pushHistory: true });
     const health = classifyFpsHealth(m.fps);
     badgeEl.dataset.fpsHealth = health;
@@ -79,6 +90,7 @@ export function createFpsHudController({ badgeEl, updateIntervalMs = 250 } = {})
     drawSparkline(m.history, health);
   }
 
+  /** @param {number} nowMs */
   function tick(nowMs) {
     if (state === HUD_STATES.OFF) {
       frameRequest = null;
@@ -92,6 +104,7 @@ export function createFpsHudController({ badgeEl, updateIntervalMs = 250 } = {})
     frameRequest = requestAnimationFrame(tick);
   }
 
+  /** @param {boolean} next */
   function setEnabled(next) {
     const nextState = next ? HUD_STATES.RUNNING : HUD_STATES.OFF;
     if (state === nextState) return;
@@ -120,6 +133,7 @@ export function createFpsHudController({ badgeEl, updateIntervalMs = 250 } = {})
     frameRequest = requestAnimationFrame(tick);
   }
 
+  /** @param {number} durationMs */
   function recordRenderMs(durationMs) {
     if (state === HUD_STATES.OFF) return;
     tracker.recordRenderDuration(durationMs);
@@ -133,7 +147,7 @@ export function createFpsHudController({ badgeEl, updateIntervalMs = 250 } = {})
     setEnabled,
     isEnabled: () => state === HUD_STATES.RUNNING,
     recordRenderMs,
-    getMetrics: (nowMs) => tracker.getMetrics(nowMs),
+    getMetrics: /** @param {number} nowMs */ (nowMs) => tracker.getMetrics(nowMs),
     destroy,
   };
 }

@@ -1,8 +1,15 @@
+// @ts-check
+/** @import * as Paint from '../types/render.js' */
 import { getBulkheadRect } from '../buildingGeometry.js';
 import { traceTrapezoidPath } from './massing.js';
 import { worldToScreen } from '../camera.js';
 import { snapDevicePx, snapHalfDevicePx, strokeSnappedRect } from './canvasPrimitives.js';
 
+/**
+ * @param {Paint.RoofBounds} bulkhead
+ * @param {import('../types/view.js').Camera} camera
+ * @param {number} dpr
+ */
 export function getBulkheadScreenPoly(bulkhead, camera, dpr) {
   const baseLeftW = Number.isFinite(bulkhead.baseLeft) ? bulkhead.baseLeft : bulkhead.x;
   const baseRightW = Number.isFinite(bulkhead.baseRight) ? bulkhead.baseRight : bulkhead.x + bulkhead.width;
@@ -38,6 +45,14 @@ export function getBulkheadScreenPoly(bulkhead, camera, dpr) {
   };
 }
 
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('../types/domain.js').Building} building
+ * @param {Paint.Tone} tone
+ * @param {import('../types/view.js').Camera} camera
+ * @param {number} dpr
+ * @param {Paint.BuildingPaintOptions} flags
+ */
 export function drawRoofBulkhead(ctx, building, tone, camera, dpr, flags) {
   const bulkhead = getBulkheadRect(building);
   const poly = getBulkheadScreenPoly(bulkhead, camera, dpr);

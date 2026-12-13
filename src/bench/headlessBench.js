@@ -1,3 +1,6 @@
+// @ts-check
+/** @typedef {{layers?: number, perLayer?: number, createPerFrame?: number, cruiseFrames?: number,
+ * layerCacheMode?: 'single' | 'per-layer', seed?: string, dpr?: number, canvas?: HTMLCanvasElement}} BenchOptions */
 // Minimal headless multi-layer benchmark harness.
 // Uses only buildingStore, camera, renderer, math, palettes, and fpsCounter — zero UI/storage.
 
@@ -17,6 +20,7 @@ export const BENCH_PRESETS = Object.freeze({
  * Deterministically builds the `index`-th building spec distributed round-robin across `layers`.
  * Keeps world X cleanly inside [0, 5200] so 500 buildings never pile up on LIMITS.MAX_X.
  */
+/** @param {number} index */
 export function buildNextBenchBuildingSpec(index, { layers = 5, perLayer = 100, rng = Math.random } = {}) {
   const layerIdx = index % layers;
   const slotInLayer = Math.floor(index / layers);
@@ -40,6 +44,7 @@ export function buildNextBenchBuildingSpec(index, { layers = 5, perLayer = 100, 
   };
 }
 
+/** @param {{frameDeltaMs: number, renderMs: number, heapMB: number | null}[]} samples */
 export function summarizeBenchSamples(samples) {
   if (!Array.isArray(samples) || samples.length === 0) {
     return {
@@ -57,7 +62,6 @@ export function summarizeBenchSamples(samples) {
   }
 
   let frameDeltaSum = 0;
-  let frameDeltaCount = 0;
   const frameDeltas = [];
   const renderTimes = [];
   const heaps = [];
@@ -66,18 +70,17 @@ export function summarizeBenchSamples(samples) {
     const s = samples[i];
     if (Number.isFinite(s.frameDeltaMs) && s.frameDeltaMs > 0) {
       frameDeltaSum += s.frameDeltaMs;
-      frameDeltaCount += 1;
       frameDeltas.push(s.frameDeltaMs);
     }
     if (Number.isFinite(s.renderMs) && s.renderMs >= 0) {
       renderTimes.push(s.renderMs);
     }
-    if (Number.isFinite(s.heapMB)) {
+    if (s.heapMB !== null && Number.isFinite(s.heapMB)) {
       heaps.push(s.heapMB);
     }
   }
 
-  const avgFrameMs = frameDeltaCount > 0 ? frameDeltaSum / frameDeltaCount : 0;
+  const avgFrameMs = frameDeltaSum / Math.max(1, frameDeltas.length);
   const avgFps = avgFrameMs > 0 ? 1000 / avgFrameMs : 0;
 
   frameDeltas.sort((a, b) => b - a);
@@ -107,6 +110,7 @@ export function summarizeBenchSamples(samples) {
   };
 }
 
+/** @returns {Promise<number>} */
 function nextAnimationFrame() {
   return new Promise((resolve) => requestAnimationFrame(resolve));
 }
@@ -116,6 +120,7 @@ function nextAnimationFrame() {
  *  - Phase 1: Incrementally create `layers * perLayer` buildings while panning camera.
  *  - Phase 2: Continue panning across the full skyline for `cruiseFrames`.
  */
+/** @param {BenchOptions} [options] */
 export async function runHeadlessBenchmark({
   canvas,
   layers = 5,
@@ -134,6 +139,7 @@ export async function runHeadlessBenchmark({
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
   const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D unavailable');
 
   resetRendererCaches();
 
@@ -238,7 +244,9 @@ export async function runHeadlessBenchmark({
   };
 }
 
+/** @param {HTMLCanvasElement} canvas @param {BenchOptions} [options] */
 export async function runBenchMatrix(canvas, options = {}) {
+  /** @type {BenchOptions[]} */
   const runs = [
     { ...BENCH_PRESETS['5x100'], layerCacheMode: 'single' },
     { ...BENCH_PRESETS['5x100'], layerCacheMode: 'per-layer' },

@@ -1,7 +1,17 @@
+// @ts-check
+/** @import * as Editor from '../../types/editor.js' */
+/** @import * as Domain from '../../types/domain.js' */
 import { LIMITS } from '../../constants.js';
 import { clamp, roundTo } from '../../math.js';
 import { numberField } from './numberField.js';
 
+/**
+ * @param {Domain.Building} building
+ * @param {Domain.Zone} zone
+ * @param {Domain.ZoneGeometry} zoneGeometry
+ * @param {number} zoneIndex
+ * @param {Editor.EditorCallbacks} callbacks
+ */
 export function buildTaperSetRow(building, zone, zoneGeometry, zoneIndex, callbacks) {
   // Taper Set assignment & Follow-Below flush join row
   const taperSetRow = document.createElement('div');
@@ -56,6 +66,11 @@ export function buildTaperSetRow(building, zone, zoneGeometry, zoneIndex, callba
   return taperSetRow;
 }
 
+/**
+ * @param {Domain.Zone} zone
+ * @param {Domain.ZoneGeometry} zoneGeometry
+ * @param {Editor.EditorCallbacks} callbacks
+ */
 export function buildTaperRow(zone, zoneGeometry, callbacks) {
   const row = document.createElement('div');
   row.className = 'zone-taper-row';
@@ -75,24 +90,25 @@ export function buildTaperRow(zone, zoneGeometry, callbacks) {
   return row;
 }
 
+/** @param {HTMLElement} card @param {Domain.ZoneGeometry} zoneGeometry */
 export function syncZoneTaper(card, zoneGeometry) {
-  const groupSelect = card.querySelector('.zone-taper-group-select');
+  const groupSelect = /** @type {HTMLSelectElement | null} */ (card.querySelector('.zone-taper-group-select'));
   if (groupSelect && document.activeElement !== groupSelect) {
     groupSelect.value = zoneGeometry.taperGroupKey || '';
   }
-  const followBelowInput = card.querySelector('.zone-follow-below-input');
+  const followBelowInput = /** @type {HTMLInputElement | null} */ (card.querySelector('.zone-follow-below-input'));
   if (followBelowInput) {
     const lockedBySet = Boolean(zoneGeometry.effectiveFollowBelow && !zoneGeometry.followBelow);
     followBelowInput.checked = Boolean(zoneGeometry.effectiveFollowBelow);
     followBelowInput.disabled = lockedBySet;
   }
 
-  const leftTaperInput = card.querySelector('.zone-taper-left-input');
+  const leftTaperInput = /** @type {HTMLInputElement | null} */ (card.querySelector('.zone-taper-left-input'));
   if (leftTaperInput) {
     leftTaperInput.disabled = Boolean(zoneGeometry.taperGroupKey);
     if (document.activeElement !== leftTaperInput) leftTaperInput.value = String(zoneGeometry.taperLeftDeg ?? 0);
   }
-  const rightTaperInput = card.querySelector('.zone-taper-right-input');
+  const rightTaperInput = /** @type {HTMLInputElement | null} */ (card.querySelector('.zone-taper-right-input'));
   if (rightTaperInput) {
     rightTaperInput.disabled = Boolean(zoneGeometry.taperGroupKey);
     if (document.activeElement !== rightTaperInput) rightTaperInput.value = String(zoneGeometry.taperRightDeg ?? 0);

@@ -1,9 +1,12 @@
+// @ts-check
+/** @import {SkylineDocument, Workspace} from '../types/document.js' */
 import { writeIdentityFields } from './identityFields.js';
 // Savefile and workspace exporters (JSON, XML, PKZIP) plus filename/XML escaping helpers.
 
 import { APP_VERSION } from '../constants.js';
 import { buildZipArchive } from '../zip.js';
 
+/** @param {string} name */
 export function slugifyFilename(name) {
   return (
     String(name || 'skyline')
@@ -13,6 +16,7 @@ export function slugifyFilename(name) {
   );
 }
 
+/** @param {unknown} str */
 export function escapeXml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -22,6 +26,7 @@ export function escapeXml(str) {
     .replace(/'/g, '&apos;');
 }
 
+/** @param {SkylineDocument} savefile */
 export function exportSavefileToJson(savefile) {
   return JSON.stringify(
     {
@@ -38,6 +43,7 @@ export function exportSavefileToJson(savefile) {
   );
 }
 
+/** @param {SkylineDocument} savefile */
 export function exportSavefileToXml(savefile) {
   const rc = savefile.config.randomConfig;
   const lines = [
@@ -73,7 +79,9 @@ export function exportSavefileToXml(savefile) {
       lines.push('      </taperGroups>');
     }
     lines.push('      <zones>');
-    for (const z of b.zones) {
+    for (const zone of b.zones) {
+      // XML v1 retains inactive mechanical fields on occupied and lobby records.
+      const z = /** @type {import('../types/domain.js').ZoneInput} */ (zone);
       lines.push(
         `        <zone id="${escapeXml(z.key)}" label="${escapeXml(z.label)}" kind="${escapeXml(z.kind)}" floors="${z.floors}" floorHeight="${z.floorHeight}" width="${z.width ?? ''}" offsetRatio="${z.offsetRatio ?? 0.5}" taperLeftDeg="${z.taperLeftDeg || 0}" taperRightDeg="${z.taperRightDeg || 0}" taperGroupId="${escapeXml(z.taperGroupKey || '')}" followBelow="${Boolean(z.followBelow)}" dividerMode="${escapeXml(z.dividerMode || 'none')}" mechStyle="${escapeXml(z.mechStyle)}" barWidthRatio="${z.barWidthRatio}" barHeightRatio="${z.barHeightRatio}" barcodeFacadeWidth="${z.barcodeFacadeWidth}" barcodeLouverWidth="${z.barcodeLouverWidth}" barcodeSpanRatio="${z.barcodeSpanRatio}" />`
       );
@@ -87,6 +95,7 @@ export function exportSavefileToXml(savefile) {
   return lines.join('\n');
 }
 
+/** @param {Workspace} workspace */
 export function exportWorkspaceToZipBytes(workspace) {
   const entries = [];
   const usedSlugs = new Set();
@@ -135,6 +144,7 @@ export function exportWorkspaceToZipBytes(workspace) {
   return buildZipArchive(entries);
 }
 
+/** @param {Workspace} workspace @param {string[]} [saveKeys] */
 export function exportSelectedSavesToZipBytes(workspace, saveKeys = []) {
   const wanted = new Set(Array.isArray(saveKeys) ? saveKeys : []);
   const selectedSaves = (workspace?.saves || []).filter((s) => wanted.has(s.key));

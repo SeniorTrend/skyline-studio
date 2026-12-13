@@ -1,8 +1,13 @@
+// @ts-check
+/** @import * as Editor from '../../types/editor.js' */
+/** @import * as Domain from '../../types/domain.js' */
+import { createControllerScope } from '../controllerScope.js';
 import { BULKHEAD_ALIGNMENT, LIMITS } from '../../constants.js';
 import { getBulkheadRect } from '../../buildingGeometry.js';
 import { computeRecommendedEquilateralFloors } from '../../buildingSchema.js';
 import { clamp, roundTo } from '../../math.js';
 
+/** @param {Editor.TabOptions} options */
 export function createBulkheadControls({
   bhElevBadgeEl,
   inputBhHeight,
@@ -22,43 +27,45 @@ export function createBulkheadControls({
   getCurrentBuildingKey,
   callbacks,
 }) {
+  const scope = createControllerScope();
+  /** @type {Domain.Building | null} */
   let lastRenderedBuilding = null;
-  inputBhHeight.addEventListener('input', () => {
+  scope.listen(inputBhHeight, 'input', () => {
     const val = Number(inputBhHeight.value);
     if (getCurrentBuildingKey() && Number.isFinite(val) && val > 0) {
       callbacks.onUpdate({ bulkhead: { height: val } });
     }
   });
-  inputBhHeight.addEventListener('blur', () => callbacks.onSync());
+  scope.listen(inputBhHeight, 'blur', () => callbacks.onSync());
 
-  inputBhWidth.addEventListener('input', () => {
+  scope.listen(inputBhWidth, 'input', () => {
     const val = Number(inputBhWidth.value);
     if (getCurrentBuildingKey() && Number.isFinite(val) && val > 0) {
       callbacks.onUpdate({ bulkhead: { width: val } });
     }
   });
-  inputBhWidth.addEventListener('blur', () => callbacks.onSync());
+  scope.listen(inputBhWidth, 'blur', () => callbacks.onSync());
 
-  inputBhOffset.addEventListener('input', () => {
+  scope.listen(inputBhOffset, 'input', () => {
     const val = Number(inputBhOffset.value);
     if (getCurrentBuildingKey() && Number.isFinite(val)) {
       callbacks.onUpdate({ bulkhead: { offsetRatio: val / 100 } });
     }
   });
-  inputBhOffset.addEventListener('blur', () => callbacks.onSync());
+  scope.listen(inputBhOffset, 'blur', () => callbacks.onSync());
 
-  btnBhLeft.addEventListener('click', () => {
+  scope.listen(btnBhLeft, 'click', () => {
     if (getCurrentBuildingKey()) callbacks.onUpdate({ bulkhead: { offsetRatio: BULKHEAD_ALIGNMENT.left } });
   });
-  btnBhCenter.addEventListener('click', () => {
+  scope.listen(btnBhCenter, 'click', () => {
     if (getCurrentBuildingKey()) callbacks.onUpdate({ bulkhead: { offsetRatio: BULKHEAD_ALIGNMENT.center } });
   });
-  btnBhRight.addEventListener('click', () => {
+  scope.listen(btnBhRight, 'click', () => {
     if (getCurrentBuildingKey()) callbacks.onUpdate({ bulkhead: { offsetRatio: BULKHEAD_ALIGNMENT.right } });
   });
 
   if (inputBhApex) {
-    inputBhApex.addEventListener('change', () => {
+    scope.listen(inputBhApex, 'change', () => {
       if (!getCurrentBuildingKey()) return;
       const checked = inputBhApex.checked;
       callbacks.onUpdate({
@@ -71,7 +78,7 @@ export function createBulkheadControls({
   }
 
   if (inputBhIntegrateEq) {
-    inputBhIntegrateEq.addEventListener('change', () => {
+    scope.listen(inputBhIntegrateEq, 'change', () => {
       if (!getCurrentBuildingKey()) return;
       const checked = inputBhIntegrateEq.checked;
       if (!checked) {
@@ -95,17 +102,17 @@ export function createBulkheadControls({
   }
 
   if (inputBhIntFloors) {
-    inputBhIntFloors.addEventListener('input', () => {
+    scope.listen(inputBhIntFloors, 'input', () => {
       const val = Number(inputBhIntFloors.value);
       if (getCurrentBuildingKey() && Number.isFinite(val)) {
         callbacks.onUpdate({ bulkhead: { integratedFloors: Math.max(0, Math.round(val)) } });
       }
     });
-    inputBhIntFloors.addEventListener('blur', () => callbacks.onSync());
+    scope.listen(inputBhIntFloors, 'blur', () => callbacks.onSync());
   }
 
   if (inputBhTaperL) {
-    inputBhTaperL.addEventListener('input', () => {
+    scope.listen(inputBhTaperL, 'input', () => {
       const val = Number(inputBhTaperL.value);
       if (getCurrentBuildingKey() && Number.isFinite(val)) {
         callbacks.onUpdate({
@@ -115,11 +122,11 @@ export function createBulkheadControls({
         });
       }
     });
-    inputBhTaperL.addEventListener('blur', () => callbacks.onSync());
+    scope.listen(inputBhTaperL, 'blur', () => callbacks.onSync());
   }
 
   if (inputBhTaperR) {
-    inputBhTaperR.addEventListener('input', () => {
+    scope.listen(inputBhTaperR, 'input', () => {
       const val = Number(inputBhTaperR.value);
       if (getCurrentBuildingKey() && Number.isFinite(val)) {
         callbacks.onUpdate({
@@ -129,9 +136,10 @@ export function createBulkheadControls({
         });
       }
     });
-    inputBhTaperR.addEventListener('blur', () => callbacks.onSync());
+    scope.listen(inputBhTaperR, 'blur', () => callbacks.onSync());
   }
 
+  /** @param {Domain.Bulkhead} bulkhead @param {boolean} isIntegrated @param {number} maxAbsorb */
   function syncCrownControls(bulkhead, isIntegrated, maxAbsorb) {
     if (inputBhApex) inputBhApex.checked = Boolean(bulkhead.apexTriangle);
     if (inputBhIntegrateEq) inputBhIntegrateEq.checked = isIntegrated;
@@ -152,6 +160,7 @@ export function createBulkheadControls({
     }
   }
 
+  /** @param {Domain.Building} selected */
   function render(selected) {
     lastRenderedBuilding = selected;
     const bhRect = getBulkheadRect(selected);
@@ -193,5 +202,5 @@ export function createBulkheadControls({
     syncCrownControls(bulkhead, isIntegrated, maxAbsorb);
   }
 
-  return { render };
+  return { render, destroy: scope.destroy };
 }

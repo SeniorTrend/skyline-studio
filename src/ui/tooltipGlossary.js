@@ -1,10 +1,13 @@
+// @ts-check
 import { LIMITS } from '../constants.js';
 
 // Consume each complete note once, even when many opening parentheses are unmatched.
+/** @param {string} text */
 export function stripTooltipNotes(text) {
   return text.replace(/[^\n\r\u2028\u2029]+/g, stripLineNotes);
 }
 
+/** @param {string} text */
 function stripLineNotes(text) {
   let result = '';
   let start = 0;
@@ -20,6 +23,7 @@ function stripLineNotes(text) {
 }
 
 // Built-in architectural glossary so every label & section heading has a clear tooltip
+/** @type {Readonly<Record<string, string>>} */
 const LABEL_GLOSSARY = {
   'roof bulkhead':
     'Compulsory mechanical/elevator penthouse seated on the flat structural roof slab. Adjust its height, width, and horizontal alignment.',
@@ -77,6 +81,7 @@ const LABEL_GLOSSARY = {
     'Automatically saves building edits and camera framing to browser storage.',
 };
 
+/** @param {string} text */
 export function lookupGlossary(text) {
   if (!text) return '';
   const label = text.toLowerCase().replace(/\s+/g, ' ').trim();

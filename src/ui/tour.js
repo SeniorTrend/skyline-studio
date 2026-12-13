@@ -1,6 +1,13 @@
+// @ts-check
+import { requiredElement, requiredButton } from './controls.js';
 // Interactive Spotlight Quick Tour / Walkthrough (Figma / AutoCAD / Driver.js style).
 // Highlights live UI elements one-by-one with a spotlight cutout and anchored step popover.
 
+/**
+ * @typedef {{title: string, body: string, selector?: string, getTarget?: () => Element | null,
+ * placement?: 'left' | 'right' | 'bottom' | 'center' | 'top', beforeShow?: () => void}} TourStep
+ * @param {{getSteps?: () => TourStep[], onFinish?: ((completed: boolean) => void) | null}} [options]
+ */
 export function createQuickTourController({ getSteps, onFinish = null } = {}) {
   const layer = document.createElement('div');
   layer.id = 'quick-tour-layer';
@@ -24,21 +31,25 @@ export function createQuickTourController({ getSteps, onFinish = null } = {}) {
   `;
   document.body.appendChild(layer);
 
-  const spotlightEl = layer.querySelector('#tour-spotlight');
-  const popoverEl = layer.querySelector('#tour-popover');
-  const countEl = layer.querySelector('#tour-step-count');
-  const titleEl = layer.querySelector('#tour-step-title');
-  const bodyEl = layer.querySelector('#tour-step-body');
-  const btnPrev = layer.querySelector('#tour-prev');
-  const btnNext = layer.querySelector('#tour-next');
-  const btnSkip = layer.querySelector('#tour-skip');
+  const spotlightEl = requiredElement('tour-spotlight');
+  const popoverEl = requiredElement('tour-popover');
+  const countEl = requiredElement('tour-step-count');
+  const titleEl = requiredElement('tour-step-title');
+  const bodyEl = requiredElement('tour-step-body');
+  const btnPrev = requiredButton('tour-prev');
+  const btnNext = requiredButton('tour-next');
+  const btnSkip = requiredButton('tour-skip');
 
+  /** @type {TourStep[]} */
   let steps = [];
   let index = 0;
   let active = false;
+  /** @type {number | null} */
   let frameRequest = null;
+  /** @type {Element | null} */
   let previouslyFocused = null;
 
+  /** @param {TourStep} step */
   function resolveTarget(step) {
     if (!step) return null;
     if (typeof step.getTarget === 'function') return step.getTarget();
@@ -55,7 +66,7 @@ export function createQuickTourController({ getSteps, onFinish = null } = {}) {
     const vh = window.innerHeight;
 
     let rect = { left: vw / 2 - 120, top: vh / 2 - 60, width: 240, height: 120, right: vw / 2 + 120, bottom: vh / 2 + 60 };
-    if (target && !target.hidden) {
+    if (target && !target.hasAttribute('hidden')) {
       const r = target.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) {
         rect = r;
@@ -145,7 +156,7 @@ export function createQuickTourController({ getSteps, onFinish = null } = {}) {
     }
     active = false;
     layer.hidden = true;
-    if (previouslyFocused && previouslyFocused.isConnected && typeof previouslyFocused.focus === 'function') {
+    if (previouslyFocused && previouslyFocused.isConnected && previouslyFocused instanceof HTMLElement) {
       previouslyFocused.focus({ preventScroll: true });
     }
     previouslyFocused = null;
@@ -176,6 +187,7 @@ export function createQuickTourController({ getSteps, onFinish = null } = {}) {
     if (active) positionStep();
   };
 
+  /** @param {KeyboardEvent} e */
   const onKeyDown = (e) => {
     if (!active) return;
     if (e.key === 'Escape') {

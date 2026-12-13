@@ -32,6 +32,17 @@ function createPanel() {
 }
 
 describe('Shared generator draft', () => {
+  test('a remounted generator submits once and ignores changes after disposal', () => {
+    const { panel, controls, drafts, generated } = createPanel();
+    panel.destroy();
+    const next = createGeneratorPanelController({ ...controls, onGenerate: config => generated.push(config) });
+    controls.inputCountNum.dispatchEvent(new Event('input'));
+    controls.btnGenerate.dispatchEvent(new Event('click'));
+    next.destroy();
+    assert.equal(drafts.length, 0);
+    assert.equal(generated.length, 1);
+  });
+
   test('Ribbon edits preserve sidebar-only fields and both Generate actions submit the same settings', () => {
     const { panel, controls, drafts, generated } = createPanel();
     const initial = normalizeRandomConfig({ seed: '123456789', count: 7 });

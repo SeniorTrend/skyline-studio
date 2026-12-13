@@ -1,3 +1,4 @@
+// @ts-check
 // Architectural facade color palettes (separated from domain & rendering logic
 // so future night-mode / lighting themes can plug in cleanly).
 
@@ -339,6 +340,7 @@ export const DAYTIME_TONES = Object.freeze([
 ]);
 
 const TONE_MAP = new Map(DAYTIME_TONES.map((t) => [t.key, t]));
+/** @type {Map<string, (typeof DAYTIME_TONES)[number]>} */
 const CUSTOM_TONE_CACHE = new Map();
 
 export const ARCHITECTURAL_COLOR_LIMITS = Object.freeze({
@@ -347,10 +349,12 @@ export const ARCHITECTURAL_COLOR_LIMITS = Object.freeze({
   MAX_LIGHTNESS: 0.92,
 });
 
+/** @param {string} toneKey */
 export function isCustomHexTone(toneKey) {
   return typeof toneKey === 'string' && /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(toneKey.trim());
 }
 
+/** @param {string} hex */
 function normalizeHex6(hex) {
   const clean = String(hex || '').trim().replace(/^#/, '');
   const full =
@@ -364,6 +368,7 @@ function normalizeHex6(hex) {
   return `#${full.toLowerCase()}`;
 }
 
+/** @param {number} r @param {number} g @param {number} b */
 function rgbToHsl(r, g, b) {
   const rn = r / 255;
   const gn = g / 255;
@@ -381,6 +386,7 @@ function rgbToHsl(r, g, b) {
   return [h * 60, s, l];
 }
 
+/** @param {number} h @param {number} s @param {number} l */
 function hslToHex(h, s, l) {
   const hn = ((h % 360) + 360) % 360;
   const sn = Math.max(0, Math.min(1, s));
@@ -397,6 +403,7 @@ function hslToHex(h, s, l) {
   else if (hn < 240) [r, g, b] = [0, x, c];
   else if (hn < 300) [r, g, b] = [x, 0, c];
   else [r, g, b] = [c, 0, x];
+  /** @param {number} v */
   const toHex = (v) =>
     Math.round(Math.max(0, Math.min(255, (v + m) * 255)))
       .toString(16)
@@ -409,6 +416,7 @@ function hslToHex(h, s, l) {
  * - Saturation <= 48% (no neon/garish tints)
  * - Lightness in [16%, 92%] (readable outlines on dark steel & daylight sky)
  */
+/** @param {string} hex */
 export function clampArchitecturalColor(hex) {
   const norm = normalizeHex6(hex);
   const [r, g, b] = hexToRgb(norm);
@@ -425,9 +433,11 @@ export function clampArchitecturalColor(hex) {
   };
 }
 
+/** @param {string} rawHex */
 export function deriveToneFromHex(rawHex) {
   const { hex } = clampArchitecturalColor(rawHex);
-  if (CUSTOM_TONE_CACHE.has(hex)) return CUSTOM_TONE_CACHE.get(hex);
+  const existing = CUSTOM_TONE_CACHE.get(hex);
+  if (existing) return existing;
   const [r, g, b] = hexToRgb(hex);
   const [h, s, l] = rgbToHsl(r, g, b);
   const isDark = l < 0.42;
@@ -451,8 +461,10 @@ export function deriveToneFromHex(rawHex) {
   return tone;
 }
 
+/** @param {string} toneKey */
 export function getTone(toneKey) {
-  if (TONE_MAP.has(toneKey)) return TONE_MAP.get(toneKey);
+  const existing = TONE_MAP.get(toneKey);
+  if (existing) return existing;
   if (isCustomHexTone(toneKey)) return deriveToneFromHex(toneKey);
   return DAYTIME_TONES[0];
 }
@@ -464,6 +476,7 @@ export const HIGH_CONTRAST_ACCENTS = Object.freeze({
   dark: '#60c8ff',
 });
 
+/** @param {string} hex */
 function hexToRgb(hex) {
   const clean = String(hex || '').trim().replace(/^#/, '');
   const full =
@@ -481,6 +494,7 @@ function hexToRgb(hex) {
   ];
 }
 
+/** @param {string} hex */
 function relativeLuminance(hex) {
   const [r, g, b] = hexToRgb(hex).map((v) => {
     const s = v / 255;
@@ -489,6 +503,7 @@ function relativeLuminance(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+/** @param {string} hexA @param {string} hexB */
 export function computeContrastRatio(hexA, hexB) {
   const l1 = relativeLuminance(hexA);
   const l2 = relativeLuminance(hexB);
@@ -634,6 +649,7 @@ const HC_FAMILIES_DARK = Object.freeze({
   },
 });
 
+/** @type {Readonly<Partial<Record<string, keyof typeof HC_FAMILIES_LIGHT>>>} */
 const TONE_TO_HC_FAMILY = Object.freeze({
   'ice-blue': 'glass',
   'curtain-blue': 'glass',
@@ -662,6 +678,7 @@ const TONE_TO_HC_FAMILY = Object.freeze({
   'warm-bronze': 'bronze',
 });
 
+/** @param {string} toneKey */
 export function resolveHighContrastTone(toneKey, { isDusk = false } = {}) {
   let familyKey = TONE_TO_HC_FAMILY[toneKey];
   if (!familyKey && isCustomHexTone(toneKey)) {

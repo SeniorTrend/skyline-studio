@@ -1,7 +1,18 @@
+// @ts-check
+/** @import * as Editor from '../../types/editor.js' */
+/** @import * as Domain from '../../types/domain.js' */
 import { LIMITS } from '../../constants.js';
 import { clamp, roundTo } from '../../math.js';
 import { numberField } from './numberField.js';
 
+/**
+ * @param {string} side
+ * @param {number} offset
+ * @param {number} slack
+ * @param {HTMLInputElement} width
+ * @param {string} zoneKey
+ * @param {Editor.EditorCallbacks} callbacks
+ */
 function offsetField(side, offset, slack, width, zoneKey, callbacks) {
   return numberField({
     key: `zone-${side}-off-${zoneKey}`,
@@ -16,6 +27,13 @@ function offsetField(side, offset, slack, width, zoneKey, callbacks) {
   }, callbacks.onSync).field;
 }
 
+/**
+ * @param {Domain.Building} building
+ * @param {Domain.Zone} zone
+ * @param {Domain.ZoneGeometry} zoneGeometry
+ * @param {Editor.ZonePosition} positionMode
+ * @param {Editor.EditorCallbacks} callbacks
+ */
 export function buildWidthControls(building, zone, zoneGeometry, positionMode, callbacks) {
   const widthRow = document.createElement('div');
   widthRow.className = 'zone-width-row';
@@ -38,11 +56,11 @@ export function buildWidthControls(building, zone, zoneGeometry, positionMode, c
     alignPresets.className = 'zone-align-presets';
     alignPresets.setAttribute('role', 'group');
     alignPresets.setAttribute('aria-label', `${zone.label} horizontal alignment`);
-    for (const [labelTxt, ratioVal] of [
+    for (const [labelTxt, ratioVal] of /** @type {const} */ ([
       ['L', 0],
       ['C', 0.5],
       ['R', 1],
-    ]) {
+    ])) {
       const pBtn = document.createElement('button');
       pBtn.type = 'button';
       pBtn.className = 'btn btn-xs zone-align-preset-btn';
@@ -75,17 +93,23 @@ export function buildWidthControls(building, zone, zoneGeometry, positionMode, c
   return { widthRow, offsetRow };
 }
 
+/**
+ * @param {HTMLElement} card
+ * @param {Domain.ZoneGeometry} zoneGeometry
+ * @param {Domain.Building} building
+ * @param {boolean} isFlush
+ */
 function syncOffsets(card, zoneGeometry, building, isFlush) {
   const slack = Math.max(0, building.width - zoneGeometry.width);
   const leftOffVal = roundTo(slack * (zoneGeometry.offsetRatio ?? 0.5), 1);
   const rightOffVal = roundTo(Math.max(0, slack - leftOffVal), 1);
-  const leftInput = card.querySelector('.zone-left-offset-input');
+  const leftInput = /** @type {HTMLInputElement | null} */ (card.querySelector('.zone-left-offset-input'));
   if (leftInput) {
     leftInput.disabled = isFlush;
     leftInput.max = String(roundTo(slack, 1));
     if (document.activeElement !== leftInput) leftInput.value = String(leftOffVal);
   }
-  const rightInput = card.querySelector('.zone-right-offset-input');
+  const rightInput = /** @type {HTMLInputElement | null} */ (card.querySelector('.zone-right-offset-input'));
   if (rightInput) {
     rightInput.disabled = isFlush;
     rightInput.max = String(roundTo(slack, 1));
@@ -93,8 +117,13 @@ function syncOffsets(card, zoneGeometry, building, isFlush) {
   }
 }
 
+/**
+ * @param {HTMLElement} card
+ * @param {Domain.ZoneGeometry} zoneGeometry
+ * @param {Domain.Building} building
+ */
 export function syncZoneWidth(card, zoneGeometry, building) {
-  const widthInput = card.querySelector('.zone-width-input');
+  const widthInput = /** @type {HTMLInputElement | null} */ (card.querySelector('.zone-width-input'));
   const isFlush = Boolean(zoneGeometry.effectiveFollowBelow);
   if (widthInput) {
     widthInput.min = String(Math.min(LIMITS.MIN_ZONE_WIDTH, building.width));
@@ -106,14 +135,14 @@ export function syncZoneWidth(card, zoneGeometry, building) {
     }
   }
 
-  const alignInput = card.querySelector('.zone-align-input');
+  const alignInput = /** @type {HTMLInputElement | null} */ (card.querySelector('.zone-align-input'));
   if (alignInput) {
     alignInput.disabled = isFlush;
     if (document.activeElement !== alignInput) {
       alignInput.value = String(Math.round((zoneGeometry.offsetRatio ?? 0.5) * 100));
     }
   }
-  for (const pBtn of card.querySelectorAll('.zone-align-preset-btn')) {
+  for (const pBtn of /** @type {NodeListOf<HTMLButtonElement>} */ (card.querySelectorAll('.zone-align-preset-btn'))) {
     pBtn.disabled = isFlush;
     const ratio = Number(pBtn.dataset.ratio);
     pBtn.setAttribute('aria-pressed', String(Math.abs((zoneGeometry.offsetRatio ?? 0.5) - ratio) <= 0.12));

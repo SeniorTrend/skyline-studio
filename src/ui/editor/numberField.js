@@ -1,4 +1,11 @@
+// @ts-check
 // Number controls commit valid numeric edits and resync normalized values on blur.
+/**
+ * @param {{key: string, label: string, className: string, min: number, max: number,
+ *   step: number, value: number | string, disabled?: boolean}} options
+ * @param {(value: number) => void} update
+ * @param {() => void} sync
+ */
 export function numberField({ key, label, className, min, max, step, value, disabled = false }, update, sync) {
   const field = document.createElement('div');
   field.className = 'compact-field';

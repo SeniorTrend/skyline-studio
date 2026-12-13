@@ -1,3 +1,4 @@
+// @ts-check
 // Procedural urban building name generator with 4 real-world naming strategies
 // (address, complex, intersection, landmark) and main-avenue selector.
 
@@ -17,6 +18,7 @@ import {
 } from './lexicons.js';
 import { formatNumberedComplex, getExistingComplexTracks } from './complexParser.js';
 
+/** @template T @param {readonly T[]} list @param {() => number} rng */
 function pick(list, rng) {
   return list[Math.floor(rng() * list.length)];
 }
@@ -46,6 +48,7 @@ export function pickMainAvenue(rng = Math.random) {
   return { street, direction, startNumber };
 }
 
+/** @param {() => number} rng */
 function generateCivicStreetNumber(rng) {
   const bucket = rng();
   if (bucket < 0.22) {
@@ -59,6 +62,7 @@ function generateCivicStreetNumber(rng) {
   return 1000 + Math.floor(rng() * 90) * 5;
 }
 
+/** @param {() => number} rng */
 function generateAddressName(rng) {
   const num = generateCivicStreetNumber(rng);
   const sub = rng();
@@ -77,6 +81,7 @@ function generateAddressName(rng) {
   return `${num} ${street.name} ${suffix}`;
 }
 
+/** @param {Set<string>} existing @param {() => number} rng */
 function generateComplexName(existing, rng) {
   const existingTracks = getExistingComplexTracks(existing).filter(
     (t) => t.maxNumber < BUILDING_ORDINALS.length
@@ -98,6 +103,7 @@ function generateComplexName(existing, rng) {
   return `${complexName} ${pick(DIRECTIONALS, rng)}`;
 }
 
+/** @param {() => number} rng */
 function generateIntersectionName(rng) {
   if (rng() < 0.65) {
     const [a, b] = pick(INTERSECTION_PAIRS, rng);
@@ -109,6 +115,7 @@ function generateIntersectionName(rng) {
   return `${s1} & ${s2}`;
 }
 
+/** @param {() => number} rng */
 function generateLandmarkName(rng) {
   const landmarkRoll = rng();
   if (landmarkRoll < 0.8) {
@@ -131,6 +138,7 @@ function generateLandmarkName(rng) {
  * Generates an original urban building name across diverse real-world conventions:
  *  - 'address', 'complex', 'intersection', 'landmark', or 'auto'
  */
+/** @param {{rng?: () => number, existingNames?: Set<string> | string[], kind?: string}} [options] */
 export function generateBuildingName(options = {}) {
   const rng = options.rng || Math.random;
   const existing =

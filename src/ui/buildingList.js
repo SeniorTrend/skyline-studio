@@ -1,12 +1,16 @@
+// @ts-check
+/** @import {Building} from '../types/domain.js' */
 // Standalone Building List (Skyline Outliner) UI module integrated into the Left Studio Sidebar.
 // When on 'all', supports BOTH 'tree' (collapsible Foreground/Background subtrees)
 // and 'divided' (unified list separated by clean Foreground/Background dividers).
 
+import { createControllerScope } from './controllerScope.js';
 import { createKeyedList, setText } from './keyedList.js';
 import { LIMITS } from '../constants.js';
 import { getTone } from '../palettes.js';
 import { renderIconSvg } from './icons.js';
 
+/** @param {import('../types/studio.js').OutlinerOptions} options */
 export function createBuildingListController({
   countEl,
   listContainerEl,
@@ -26,6 +30,7 @@ export function createBuildingListController({
   onContextMenu,
   onRequestClearAll,
 }) {
+  const scope = createControllerScope();
   let layerFilter = initialPrefs?.layerFilter || 'all';
   let allViewMode = initialPrefs?.allViewMode || 'tree'; // 'tree' | 'divided'
   let searchQuery = '';
@@ -33,18 +38,20 @@ export function createBuildingListController({
     foreground: initialPrefs?.subtreeOpen?.foreground !== false,
     background: initialPrefs?.subtreeOpen?.background !== false,
   };
+  /** @type {Building[]} */
   let lastBuildings = [];
+  /** @type {string | null} */
   let lastSelectedBuildingKey = null;
 
   if (searchInputEl) {
-    searchInputEl.addEventListener('input', () => {
+    scope.listen(searchInputEl, 'input', () => {
       searchQuery = searchInputEl.value.trim().toLowerCase();
       if (btnClearSearch) btnClearSearch.hidden = searchQuery.length === 0;
       render(lastBuildings, lastSelectedBuildingKey);
     });
   }
   if (btnClearSearch && searchInputEl) {
-    btnClearSearch.addEventListener('click', () => {
+    scope.listen(btnClearSearch, 'click', () => {
       searchInputEl.value = '';
       searchQuery = '';
       btnClearSearch.hidden = true;
@@ -64,7 +71,7 @@ export function createBuildingListController({
   syncToggleButtons();
 
   for (const btn of filterBtns) {
-    btn.addEventListener('click', () => {
+    scope.listen(btn, 'click', () => {
       layerFilter = btn.dataset.layerFilter || 'all';
       syncToggleButtons();
       onPrefsChange?.({ layerFilter });
@@ -73,7 +80,7 @@ export function createBuildingListController({
   }
 
   for (const btn of allModeBtns) {
-    btn.addEventListener('click', () => {
+    scope.listen(btn, 'click', () => {
       allViewMode = btn.dataset.allMode || 'tree';
       syncToggleButtons();
       onPrefsChange?.({ allViewMode });
@@ -81,8 +88,9 @@ export function createBuildingListController({
     });
   }
 
-  btnClearAll.addEventListener('click', () => onRequestClearAll());
+  scope.listen(btnClearAll, 'click', () => onRequestClearAll());
 
+  /** @param {string} key */
   function buildBuildingRow(key) {
     const element = document.createElement('li');
     element.className = 'roster-row';
@@ -105,6 +113,7 @@ export function createBuildingListController({
     meta.append(height, count, mechanical);
     button.append(dot, name, meta);
 
+    /** @type {Building} */
     let current;
     button.addEventListener('click', () => onSelect(key));
     button.addEventListener('contextmenu', event => {
@@ -124,7 +133,9 @@ export function createBuildingListController({
     });
     element.append(button, visibility, lock, remove);
 
+    /** @type {unknown[]} */
     let previous = [];
+    /** @param {Building} building @param {number} _index @param {string | null} selectedKey */
     function update(building, _index, selectedKey) {
       current = building;
       const values = [building.name, building.height, building.tone, building.layer, building.hidden,
@@ -160,6 +171,7 @@ export function createBuildingListController({
     return { element, update };
   }
 
+  /** @param {() => void} action */
   function flagButton(action) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -171,6 +183,12 @@ export function createBuildingListController({
     return button;
   }
 
+  /**
+   * @param {HTMLButtonElement} button
+   * @param {boolean} active
+   * @param {string} icon
+   * @param {string} label
+   */
   function updateFlag(button, active, icon, label) {
     const pressed = String(Boolean(active));
     if (button.getAttribute('aria-pressed') !== pressed) {
@@ -182,6 +200,7 @@ export function createBuildingListController({
     button.dataset.tipDesc = label;
   }
 
+  /** @param {keyof typeof subtreeOpen} layerKey @param {string} title */
   function mountGroup(layerKey, title) {
     const list = document.createElement('ul');
     list.className = 'building-list';
@@ -218,25 +237,29 @@ export function createBuildingListController({
       listContainerEl.append(divider, list);
     }
 
-    return function update(items, selectedKey) {
+    /** @param {Building[]} items @param {string | null} selectedKey */
+    function updateGroup(items, selectedKey) {
       if (details.open !== subtreeOpen[layerKey]) details.open = subtreeOpen[layerKey];
       setText(count, allViewMode === 'tree' ? String(items.length) : `${title} (${items.length})`);
       if (items.length) empty.remove();
       renderRows(items, selectedKey);
       if (!items.length && !empty.parentElement) list.appendChild(empty);
-    };
+    }
+    return updateGroup;
   }
 
   let layout = '';
+  /** @type {Map<string, ReturnType<typeof mountGroup>>} */
   const groups = new Map();
 
+  /** @param {Building[]} sorted @param {string | null} selectedKey */
   function renderGroups(sorted, selectedKey) {
     const nextLayout = layerFilter === 'all' ? allViewMode : layerFilter;
     if (layout !== nextLayout) {
       layout = nextLayout;
       groups.clear();
       listContainerEl.replaceChildren();
-      for (const [key, title] of [['foreground', 'Foreground'], ['background', 'Background']]) {
+      for (const [key, title] of /** @type {const} */ ([['foreground', 'Foreground'], ['background', 'Background']])) {
         if (layerFilter === 'all' || layerFilter === key) groups.set(key, mountGroup(key, title));
       }
     }
@@ -245,6 +268,7 @@ export function createBuildingListController({
     }
   }
 
+  /** @param {Building[]} buildings @param {string | null} selectedBuildingKey */
   function render(buildings, selectedBuildingKey) {
     lastBuildings = buildings;
     lastSelectedBuildingKey = selectedBuildingKey;
@@ -271,6 +295,7 @@ export function createBuildingListController({
     }
   }
 
+  /** @param {import('../types/studio.js').UiPreferences} nextPrefs */
   function applyPrefs(nextPrefs) {
     layerFilter = nextPrefs.layerFilter || 'all';
     allViewMode = nextPrefs.allViewMode || 'tree';
@@ -280,9 +305,15 @@ export function createBuildingListController({
     render(lastBuildings, lastSelectedBuildingKey);
   }
 
+  scope.onDestroy(() => {
+    groups.clear();
+    listContainerEl.replaceChildren();
+  });
   return {
+    destroy: scope.destroy,
     render,
     applyPrefs,
+    /** @param {string} mode */
     setAllViewMode(mode) {
       allViewMode = mode;
       syncToggleButtons();

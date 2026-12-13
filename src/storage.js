@@ -68,8 +68,7 @@ export function createWorkspaceStorage(storageAdapter = null) {
     try {
       const raw = backing.getItem(WORKSPACE_STORAGE_KEY);
       if (!raw) return createInitialWorkspace();
-      /** @type {Doc.WorkspaceInput} */
-      const parsed = readIdentityFields(JSON.parse(raw));
+      const parsed = /** @type {Doc.WorkspaceInput} */ (readIdentityFields(JSON.parse(raw)));
       if (!parsed || !Array.isArray(parsed.saves) || parsed.saves.length === 0) {
         return createInitialWorkspace();
       }

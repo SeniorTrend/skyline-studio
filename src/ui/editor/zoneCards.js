@@ -1,3 +1,6 @@
+// @ts-check
+/** @import * as Editor from '../../types/editor.js' */
+/** @import * as Domain from '../../types/domain.js' */
 import { createKeyedList } from '../keyedList.js';
 import { buildFloorControls, syncFloorControls } from './floorControls.js';
 import { buildWidthControls, syncZoneWidth } from './footprintControls.js';
@@ -5,26 +8,32 @@ import { buildTaperSetRow, buildTaperRow, syncZoneTaper } from './taperControls.
 import { buildDividerRow, syncDivider } from './dividerControls.js';
 import { buildMechStylePanel, syncMechanicalControls } from './mechanicalControls.js';
 
+/** @param {Editor.TabOptions} options */
 export function createZoneCards({ zonesListEl, getZonePositionMode, getHighlightedZoneKey, callbacks }) {
   const renderRows = createKeyedList(zonesListEl, createCard);
 
+  /** @param {string} key */
   function createCard(key) {
     const element = document.createElement('div');
     element.className = 'zone-card';
     element.dataset.zoneKey = key;
     element.addEventListener('click', event => {
-      if (event.target.closest('input, select, button, label')) return;
+      if (event.target instanceof Element && event.target.closest('input, select, button, label')) return;
       callbacks.onHighlightZone?.(getHighlightedZoneKey?.() === key ? null : key);
     });
 
+    /** @type {string | undefined} */
     let previousLayout;
+    /** @type {Domain.Zone} */
     let current;
+    /** @param {Domain.Zone} zone @param {number} rowIndex @param {Editor.ZoneCardState} state */
     function update(zone, rowIndex, state) {
       const { building, positionMode, highlightedKey, groupLayout } = state;
       const zoneIndex = building.zones.length - 1 - rowIndex;
       const geometry = building.zoneGeometries[zoneIndex];
       current = zone;
-      const layout = JSON.stringify([building.key, zoneIndex, zone.kind, zone.label, zone.mechStyle,
+      const layout = JSON.stringify([building.key, zoneIndex, zone.kind, zone.label,
+        zone.kind === 'mechanical' ? zone.mechStyle : null,
         zone.unknownKind, positionMode, groupLayout]);
       if (previousLayout !== layout) {
         previousLayout = layout;
@@ -38,11 +47,20 @@ export function createZoneCards({ zonesListEl, getZonePositionMode, getHighlight
         if (geometry.kind === 'mechanical') syncMechanicalControls(element, geometry);
       }
       syncZoneWidth(element, geometry, building);
-      element.querySelector('.zone-move-up').disabled = rowIndex === 0;
+      const up = /** @type {HTMLButtonElement | null} */ (element.querySelector('.zone-move-up'));
+      if (up) up.disabled = rowIndex === 0;
     }
     return { element, update };
   }
 
+  /**
+   * @param {HTMLElement} card
+   * @param {Domain.Building} building
+   * @param {number} zoneIndex
+   * @param {Editor.ZonePosition} positionMode
+   * @param {string | null} highlightedKey
+   * @param {() => Domain.Zone} getCurrentZone
+   */
   function addControls(card, building, zoneIndex, positionMode, highlightedKey, getCurrentZone) {
     const zone = building.zones[zoneIndex];
     const zoneGeometry = building.zoneGeometries[zoneIndex];
@@ -91,6 +109,7 @@ export function createZoneCards({ zonesListEl, getZonePositionMode, getHighlight
       kindSelect.value = zone.kind;
       kindSelect.addEventListener('change', () => {
         const nextKind = kindSelect.value;
+        /** @type {Domain.ZoneInput} */
         const patch = { kind: nextKind };
         if (nextKind === 'mechanical' && getCurrentZone().floorHeight < 4.5) patch.floorHeight = 6.0;
         callbacks.onUpdateZone(zone.key, patch);
@@ -167,22 +186,28 @@ export function createZoneCards({ zonesListEl, getZonePositionMode, getHighlight
     }
   }
 
+  /**
+   * @param {HTMLElement} card
+   * @param {Domain.ZoneGeometry} zoneGeometry
+   * @param {string | null} highlightedKey
+   */
   function syncZoneHeader(card, zoneGeometry, highlightedKey) {
     card.dataset.kind = zoneGeometry.kind;
     const isHighlighted = highlightedKey === zoneGeometry.key;
     card.classList.toggle('is-highlighted', isHighlighted);
-    const hlBtn = card.querySelector('.zone-hl-btn');
+    const hlBtn = /** @type {HTMLButtonElement | null} */ (card.querySelector('.zone-hl-btn'));
     if (hlBtn) {
       hlBtn.setAttribute('aria-pressed', String(isHighlighted));
       hlBtn.textContent = isHighlighted ? '●' : '○';
     }
-    const select = card.querySelector('.zone-kind-select');
+    const select = /** @type {HTMLSelectElement | null} */ (card.querySelector('.zone-kind-select'));
     if (select && document.activeElement !== select) select.value = zoneGeometry.kind;
 
     const elevBadge = card.querySelector('.zone-elev-badge');
     if (elevBadge) elevBadge.textContent = `${zoneGeometry.yBottom.toFixed(1)}–${zoneGeometry.yTop.toFixed(1)}m`;
   }
 
+  /** @param {Domain.Building} building */
   function render(building) {
     renderRows(building.zones.toReversed(), {
       building,

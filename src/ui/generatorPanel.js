@@ -1,9 +1,15 @@
+// @ts-check
+/** @import {GeneratorInput, GeneratorConfig} from '../types/domain.js' */
 // Inline Generator panel controller inside the Left Studio Sidebar (replaces modal Randomization dialog).
 
+import { createControllerScope } from './controllerScope.js';
 import { LIMITS, RANDOM_DEFAULTS } from '../constants.js';
 import { clamp, generateRandomSeedString, normalizeRandomConfig } from '../model.js';
 import { syncRangeVisual } from './rangeSlider.js';
 
+/** @param {ReturnType<typeof import('./studio/panelControls.js').generatorControls> & {
+ * onGenerate(config: GeneratorConfig): void, onDraftChange?(draft: GeneratorInput): void
+ * }} options */
 export function createGeneratorPanelController({
   inputCountRange,
   inputCountNum,
@@ -18,10 +24,13 @@ export function createGeneratorPanelController({
   btnNewSeed,
   btnGenerate,
   onGenerate,
-  onDraftChange = () => {},
+  onDraftChange = (_draft) => {},
 }) {
+  const scope = createControllerScope();
   // Both editor surfaces edit the same draft. Only Generate commits it.
+  /** @type {GeneratorInput} */
   let draft = {};
+  /** @param {string} field @param {number | string | boolean} value */
   function edit(field, value) {
     draft = { ...draft, [field]: value };
     onDraftChange(draft);
@@ -31,17 +40,17 @@ export function createGeneratorPanelController({
     count: inputCountNum, distribution: inputDist, minHeight: inputMinH,
     maxHeight: inputMaxH, mean: inputMean, stdDev: inputStdDev, seed: inputSeed,
   })) {
-    input.addEventListener(input === inputDist ? 'change' : 'input', () => edit(field, input.value));
+    scope.listen(input, input === inputDist ? 'change' : 'input', () => edit(field, input.value));
   }
-  inputTwoLayers.addEventListener('change', () => edit('includeBackgroundLayer', inputTwoLayers.checked));
+  scope.listen(inputTwoLayers, 'change', () => edit('includeBackgroundLayer', inputTwoLayers.checked));
 
   function syncDistVisibility() {
     normalParamsRow.hidden = inputDist.value !== 'normal';
   }
 
-  inputDist.addEventListener('change', syncDistVisibility);
+  scope.listen(inputDist, 'change', syncDistVisibility);
 
-  inputCountRange.addEventListener('input', () => {
+  scope.listen(inputCountRange, 'input', () => {
     const val = clamp(
       Number(inputCountRange.value),
       LIMITS.MIN_RANDOM_COUNT,
@@ -53,7 +62,7 @@ export function createGeneratorPanelController({
     syncRangeVisual(inputCountRange);
   });
 
-  inputCountNum.addEventListener('input', () => {
+  scope.listen(inputCountNum, 'input', () => {
     const val = Number(inputCountNum.value);
     if (Number.isFinite(val)) {
       const clamped = clamp(Math.round(val), LIMITS.MIN_RANDOM_COUNT, LIMITS.MAX_RANDOM_COUNT);
@@ -63,7 +72,7 @@ export function createGeneratorPanelController({
     }
   });
 
-  btnNewSeed.addEventListener('click', () => {
+  scope.listen(btnNewSeed, 'click', () => {
     inputSeed.value = generateRandomSeedString();
     edit('seed', inputSeed.value);
   });
@@ -75,8 +84,9 @@ export function createGeneratorPanelController({
   function generate() {
     onGenerate(readConfig());
   }
-  btnGenerate.addEventListener('click', generate);
+  scope.listen(btnGenerate, 'click', generate);
 
+  /** @param {GeneratorInput} config */
   function syncFromConfig(config) {
     draft = { ...config };
     onDraftChange(draft);
@@ -95,9 +105,11 @@ export function createGeneratorPanelController({
   }
 
   return {
+    destroy: scope.destroy,
     syncFromConfig,
     readConfig,
     generate,
+    /** @param {GeneratorInput} patch */
     updateDraft(patch) {
       syncFromConfig({ ...draft, ...patch });
     },

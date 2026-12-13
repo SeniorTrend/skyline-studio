@@ -40,7 +40,7 @@ export type ZoneDefaults = Partial<{
   occupiedFloors: number
   occupiedFloorHeight: number
 }>
-type Templates = Partial<Record<AddedKind, ZoneTemplate>>
+type Templates = Partial<Record<AddedKind, ZoneTemplate | null>>
 export type InheritanceOptions = {
   building?: Building | null
   kind?: AddedKind

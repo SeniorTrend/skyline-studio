@@ -1,3 +1,9 @@
+// @ts-check
+/** @import * as Ribbon from '../types/ribbon.js' */
+/** @import {Building, BuildingInput, GeneratorInput} from '../types/domain.js' */
+/** @import {UiPreferences} from '../types/studio.js' */
+import { createControllerScope } from './controllerScope.js';
+import { matchingControls, requiredElement as control, requiredInput, requiredSelect, requiredButton } from './controls.js';
 // The application supplies commands and pushes state changes to this view.
 // Only the Ribbon's own controls are read here.
 import { BULKHEAD_ALIGNMENT, LIMITS } from '../constants.js';
@@ -6,45 +12,49 @@ import { DAYTIME_TONES } from '../palettes.js';
 const DEFAULT_HELP_TEXT =
   'Hover any command for a tooltip · Drag sky to pan · Scroll to zoom (1×–2×) · Right-click anywhere for quick actions';
 
-const control = key => document.getElementById(key);
-
+/** @param {string} key @param {boolean} active */
 function pressed(key, active) {
   control(key).setAttribute('aria-pressed', String(active));
 }
 
+/** @param {Element | null} element @param {string} text */
 function setText(element, text) {
-  if (element.textContent !== text) element.textContent = text;
+  if (element && element.textContent !== text) element.textContent = text;
 }
 
+/** @param {HTMLInputElement | HTMLSelectElement} element @param {number | string | undefined} value */
 function syncField(element, value) {
   if (element !== document.activeElement && element.value !== String(value)) {
-    element.value = value;
+    element.value = String(value ?? '');
   }
 }
 
+/** @param {Ribbon.Listen} listen */
 function bindShell(listen) {
   const chrome = control('ribbon-chrome');
-  const tabs = chrome.querySelectorAll('[data-ribbon-tab]');
-  const panes = chrome.querySelectorAll('[data-ribbon-pane]');
+  const tabs = matchingControls('[data-ribbon-tab]');
+  const panes = matchingControls('[data-ribbon-pane]');
   const collapse = control('r-toggle-collapse');
   const start = control('btn-file-start');
   const menu = control('file-start-menu');
 
+  /** @param {boolean} open */
   function setMenu(open) {
     menu.hidden = !open;
     start.setAttribute('aria-expanded', String(open));
   }
 
+  /** @param {boolean} collapsed */
   function setCollapsed(collapsed) {
     chrome.classList.toggle('is-collapsed', collapsed);
     collapse.setAttribute('aria-expanded', String(!collapsed));
     setText(collapse, collapsed ? '▾ Ribbon' : '▴ Ribbon');
   }
 
-  listen(start, 'click', () => setMenu(menu.hidden));
+  listen(start, 'click', () => setMenu(Boolean(menu.hidden)));
   listen(control('r-view-open-files'), 'click', () => setMenu(true));
   listen(document, 'pointerdown', event => {
-    if (!menu.hidden && !menu.contains(event.target) && !start.contains(event.target)) setMenu(false);
+    if (!menu.hidden && event.target instanceof Node && !menu.contains(event.target) && !start.contains(event.target)) setMenu(false);
   });
   listen(window, 'keydown', event => {
     if (event.key === 'Escape' && !menu.hidden) {
@@ -68,6 +78,7 @@ function bindShell(listen) {
   return () => setMenu(false);
 }
 
+/** @param {Ribbon.RibbonActions} actions @param {Ribbon.Bind} bind @param {() => void} closeMenu */
 function bindActions(actions, bind, closeMenu) {
   const { files, editor, tooltips } = actions;
   const backstage = {
@@ -134,37 +145,40 @@ function bindActions(actions, bind, closeMenu) {
   }
 }
 
+/** @param {Ribbon.RibbonActions['changePrefs']} changePrefs @param {Ribbon.Listen} listen */
 function bindPreferences(changePrefs, listen) {
-  const themes = document.querySelectorAll('[data-ribbon-theme]');
-  const directions = document.querySelectorAll('[data-ribbon-compass]');
+  const themes = matchingControls('[data-ribbon-theme]');
+  const directions = matchingControls('[data-ribbon-compass]');
   for (const button of themes) {
-    listen(button, 'click', () => changePrefs({ theme: button.dataset.ribbonTheme }));
+    listen(button, 'click', () => changePrefs({ theme: /** @type {UiPreferences['theme']} */ (button.dataset.ribbonTheme) }));
   }
   for (const button of directions) {
-    listen(button, 'click', () => changePrefs({ compassFacing: button.dataset.ribbonCompass }));
+    listen(button, 'click', () => changePrefs({ compassFacing: /** @type {UiPreferences['compassFacing']} */ (button.dataset.ribbonCompass) }));
   }
-  return ({ theme, compassFacing }) => {
+  return /** @param {UiPreferences} prefs */ ({ theme, compassFacing }) => {
     for (const button of themes) button.setAttribute('aria-pressed', String(button.dataset.ribbonTheme === theme));
     for (const button of directions) button.setAttribute('aria-pressed', String(button.dataset.ribbonCompass === compassFacing));
   };
 }
 
+/** @param {Ribbon.Generator} generator @param {Ribbon.Listen} listen */
 function bindGenerator(generator, listen) {
   const fields = {
-    count: control('r-gen-count'),
-    distribution: control('r-gen-dist'),
-    minHeight: control('r-gen-min'),
-    maxHeight: control('r-gen-max'),
-    seed: control('r-gen-seed'),
+    count: requiredInput('r-gen-count'),
+    distribution: requiredSelect('r-gen-dist'),
+    minHeight: requiredInput('r-gen-min'),
+    maxHeight: requiredInput('r-gen-max'),
+    seed: requiredInput('r-gen-seed'),
   };
   for (const [key, input] of Object.entries(fields)) {
     listen(input, 'change', () => generator.updateDraft({ [key]: input.value }));
   }
-  return draft => {
-    for (const [key, input] of Object.entries(fields)) syncField(input, draft[key]);
+  return /** @param {GeneratorInput} draft */ draft => {
+    for (const [key, input] of Object.entries(fields)) syncField(input, draft[/** @type {keyof typeof fields} */ (key)]);
   };
 }
 
+/** @param {Ribbon.RibbonActions['editor']} editor @param {Ribbon.Listen} listen */
 function createSwatches(editor, listen) {
   const container = control('ribbon-tone-swatches');
   const swatches = DAYTIME_TONES.map(tone => {
@@ -183,28 +197,37 @@ function createSwatches(editor, listen) {
   return swatches;
 }
 
+/**
+ * @param {Ribbon.RibbonActions['editor']} editor
+ * @param {Ribbon.Bind} bind
+ * @param {Ribbon.Listen} listen
+ */
 function bindBuilding(editor, bind, listen) {
+  /** @type {Building | null} */
   let selected = null;
   const swatches = createSwatches(editor, listen);
+  const nameInput = requiredInput('r-bldg-name');
+  listen(nameInput, 'input', () => editor.onUpdate({ name: nameInput.value, hasCustomName: true }));
+  listen(nameInput, 'blur', editor.onSync);
+  /** @type {[string, (building: Building) => number | string, (value: number) => BuildingInput][]} */
   const fields = [
-    ['r-bldg-name', building => building.name, name => ({ name, hasCustomName: true })],
     ['r-bldg-width', building => building.width, width => ({ width })],
     ['r-bldg-x', building => building.x, x => ({ x })],
     ['r-bldg-bh-h', building => building.bulkhead.height.toFixed(1), height => ({ bulkhead: { height } })],
     ['r-bldg-bh-w', building => building.bulkhead.width, width => ({ bulkhead: { width } })],
   ];
   for (const [key, , patch] of fields) {
-    const input = control(key);
+    const input = requiredInput(key);
     listen(input, 'input', () => {
-      if (input.type === 'number' && !Number.isFinite(input.valueAsNumber)) return;
-      const value = input.type === 'number' ? input.valueAsNumber : input.value;
+      const value = input.valueAsNumber;
+      if (!Number.isFinite(value)) return;
       if (key.startsWith('r-bldg-bh-') && value <= 0) return;
       editor.onUpdate(patch(value));
     });
     listen(input, 'blur', editor.onSync);
   }
-  bind('r-bldg-wider', () => editor.onUpdate({ width: selected.width + 4 }));
-  bind('r-bldg-narrower', () => editor.onUpdate({ width: selected.width - 4 }));
+  bind('r-bldg-wider', () => { if (selected) editor.onUpdate({ width: selected.width + 4 }); });
+  bind('r-bldg-narrower', () => { if (selected) editor.onUpdate({ width: selected.width - 4 }); });
   bind('r-bldg-fg', () => editor.onUpdate({ layer: 'foreground' }));
   bind('r-bldg-bg', () => editor.onUpdate({ layer: 'background' }));
   for (const [alignment, offsetRatio] of Object.entries(BULKHEAD_ALIGNMENT)) {
@@ -212,17 +235,21 @@ function bindBuilding(editor, bind, listen) {
   }
 
   const dependent = [
-    ...document.querySelectorAll('[data-ribbon-pane="building"] button, [data-ribbon-pane="building"] input'),
-    ...['r-clip-cut', 'r-clip-copy', 'r-home-del', 'r-home-add-zone', 'r-home-add-mech',
-      'r-home-reroll', 'r-start-exp-bldg-png', 'r-start-exp-bldg-svg'].map(control),
+    ...matchingControls('[data-ribbon-pane="building"] button, [data-ribbon-pane="building"] input')
+      .filter(el => el instanceof HTMLButtonElement || el instanceof HTMLInputElement),
+    ...['r-clip-cut', 'r-home-del', 'r-home-add-zone', 'r-home-add-mech',
+      'r-home-reroll'].map(requiredButton),
   ];
-  return (building, { atLimit }) => {
+  const readOnly = ['r-clip-copy', 'r-start-exp-bldg-png', 'r-start-exp-bldg-svg'].map(requiredButton);
+  return /** @param {Building | null} building @param {Ribbon.Availability} availability */ (building, availability) => {
     selected = building;
-    for (const element of dependent) element.disabled = !building;
+    for (const element of dependent) element.disabled = !availability.canEdit;
+    for (const element of readOnly) element.disabled = !availability.canCopy;
+    syncField(nameInput, building?.name || '');
     control('rtab-building').classList.toggle('has-selection', Boolean(building));
-    for (const [key, read] of fields) syncField(control(key), building ? read(building) : '');
+    for (const [key, read] of fields) syncField(requiredInput(key), building ? read(building) : '');
     for (const prefix of ['r-home', 'r-bldg']) {
-      control(prefix + '-dup').disabled = !building || atLimit;
+      requiredButton(prefix + '-dup').disabled = !availability.canDuplicate;
       control(prefix + '-reroll').classList.toggle('is-custom-name-warn', Boolean(building?.hasCustomName));
     }
     for (const button of swatches) {
@@ -231,12 +258,14 @@ function bindBuilding(editor, bind, listen) {
     pressed('r-bldg-fg', building?.layer === 'foreground');
     pressed('r-bldg-bg', building?.layer === 'background');
     if (building?.bulkhead.integrateEquilateral) {
-      for (const field of ['w', 'left', 'center', 'right']) control('r-bldg-bh-' + field).disabled = true;
+      requiredInput('r-bldg-bh-w').disabled = true;
+      for (const field of ['left', 'center', 'right']) requiredButton('r-bldg-bh-' + field).disabled = true;
     }
     setText(control('status-selection'), building ? `${building.name} · ${building.height.toFixed(1)} m` : 'No selection');
   };
 }
 
+/** @param {{sidebarOpen: boolean, editorOpen: boolean, sidebarFloating: boolean, editorFloating: boolean, mode: string}} state */
 function renderPanels({ sidebarOpen, editorOpen, sidebarFloating, editorFloating, mode }) {
   setText(control('r-home-layout-mode').querySelector('span:not([data-icon])'), 'Mode: ' + mode);
   pressed('r-view-sidebar-toggle', sidebarOpen);
@@ -245,22 +274,24 @@ function renderPanels({ sidebarOpen, editorOpen, sidebarFloating, editorFloating
   pressed('r-view-editor-mode', editorFloating);
 }
 
+/** @param {{title: string, desc: string} | null} info */
 function renderHelp(info) {
   setText(control('status-help-badge'), info?.title || 'Help');
   setText(control('status-help-text'), info?.desc || info?.title || DEFAULT_HELP_TEXT);
 }
 
+/** @param {Pick<Ribbon.Availability, 'count' | 'canPaste'>} availability */
 function renderClipboard({ count, canPaste }) {
-  control('r-clip-paste').disabled = !canPaste;
-  control('r-home-clear').disabled = count === 0;
+  requiredButton('r-clip-paste').disabled = !canPaste;
+  requiredButton('r-home-clear').disabled = count === 0;
   setText(control('status-count'), `${count}/${LIMITS.MAX_BUILDINGS_PER_SAVE} buildings`);
 }
 
+/** @param {Ribbon.RibbonActions} actions */
 export function createRibbonController(actions) {
-  const controller = new AbortController();
-  const listen = (target, type, handler, capture = false) => {
-    target.addEventListener(type, handler, { signal: controller.signal, capture });
-  };
+  const controller = createControllerScope();
+  const { listen } = controller;
+  /** @type {Ribbon.Bind} */
   const bind = (key, run) => listen(control(key), 'click', () => run());
   const closeMenu = bindShell(listen);
   bindActions(actions, bind, closeMenu);
@@ -271,16 +302,17 @@ export function createRibbonController(actions) {
     renderClipboard,
     renderHelp,
     renderPanels,
+    /** @param {boolean} canUndo @param {boolean} canRedo */
     renderHistory(canUndo, canRedo) {
-      control('r-qat-undo').disabled = !canUndo;
-      control('r-qat-redo').disabled = !canRedo;
+      requiredButton('r-qat-undo').disabled = !canUndo;
+      requiredButton('r-qat-redo').disabled = !canRedo;
     },
-    renderFps: active => pressed('r-view-fps', active),
-    renderMeasure: active => pressed('r-view-measure', active),
-    renderTrace: active => pressed('r-view-trace', active),
-    renderSave: name => setText(control('ribbon-active-save'), name),
+    renderFps: /** @param {boolean} active */ active => pressed('r-view-fps', active),
+    renderMeasure: /** @param {boolean} active */ active => pressed('r-view-measure', active),
+    renderTrace: /** @param {boolean} active */ active => pressed('r-view-trace', active),
+    renderSave: /** @param {string} name */ name => setText(control('ribbon-active-save'), name),
     destroy() {
-      controller.abort();
+      controller.destroy();
       closeMenu();
       control('ribbon-tone-swatches').replaceChildren();
     },

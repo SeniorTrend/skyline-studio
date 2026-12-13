@@ -1,3 +1,6 @@
+// @ts-check
+/** @import * as Interaction from './types/interaction.js' */
+/** @typedef {import('./types/view.js').Camera} Camera */
 // Explicit Finite State Machine for canvas pointer, touch pinch, drag-handle, wheel, and keyboard interactions.
 // Eliminates implicit ad-hoc flags and keeps canvas input physics decoupled from UI panels.
 
@@ -29,14 +32,24 @@ export const INTERACTION_STATES = Object.freeze({
   MEASURING: 'MEASURING',
 });
 
+/**
+ * @param {HTMLCanvasElement} canvas
+ * @param {Interaction.InteractionDependencies} deps
+ */
 export function createInteractionController(canvas, deps) {
+  /** @type {Interaction.Gesture} */
   let state = { kind: INTERACTION_STATES.IDLE };
+  /** @type {Map<number, Interaction.Point>} */
   const activePointers = new Map();
   let spacePressed = false;
+  /** @type {string | null} */
   let hoveredBuildingKey = null;
+  /** @type {Interaction.Point | null} */
   let pointerWorld = null;
+  /** @type {Interaction.SmartGuide[]} */
   let activeSmartGuides = [];
 
+  /** @param {Interaction.Gesture} next */
   function transition(next) {
     if (state.kind !== next.kind) {
       canvas.classList.toggle('is-panning', next.kind === INTERACTION_STATES.PANNING);
@@ -44,11 +57,13 @@ export function createInteractionController(canvas, deps) {
     state = next;
   }
 
+  /** @param {MouseEvent} event */
   function getCanvasPoint(event) {
     const rect = canvas.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
+  /** @param {Interaction.Point} pt */
   function updateHoverCursor(pt) {
     if (state.kind !== INTERACTION_STATES.IDLE) return;
     if (spacePressed) {
@@ -80,6 +95,11 @@ export function createInteractionController(canvas, deps) {
     canvas.style.cursor = hit ? hoverCursor : 'grab';
   }
 
+  /**
+   * @param {PointerEvent} event
+   * @param {Camera} camera
+   * @param {Interaction.Point} pt
+   */
   function tryStartResize(event, camera, pt) {
     const handleHitRadius = event.pointerType === 'touch' ? 18 : 11;
     const selectedBuildingKey = deps.getSelectedKey();
@@ -122,6 +142,7 @@ export function createInteractionController(canvas, deps) {
     return false;
   }
 
+  /** @param {PointerEvent} event */
   function onPointerDown(event) {
     if (event.button !== 0 && event.button !== 1) return;
     const pt = getCanvasPoint(event);
@@ -185,7 +206,13 @@ export function createInteractionController(canvas, deps) {
     transition(startPan(event.pointerId, pt));
   }
 
-  function moveDraggedBuilding(event, world, snapStep) {
+  /**
+   * @param {Interaction.MoveGesture} state
+   * @param {PointerEvent} event
+   * @param {Interaction.Point} world
+   * @param {number} snapStep
+   */
+  function moveDraggedBuilding(state, event, world, snapStep) {
     const dxWorld = world.x - state.startWorldX;
     if (Math.abs(dxWorld) > 1.5) state.moved = true;
     if (state.moved) {
@@ -203,6 +230,7 @@ export function createInteractionController(canvas, deps) {
     }
   }
 
+  /** @param {{ camera: Camera, state: Interaction.NavigationGesture }} next */
   function applyNavigation(next) {
     const zoomChanged = next.camera.zoom !== deps.getCamera().zoom;
     transition(next.state);
@@ -211,8 +239,9 @@ export function createInteractionController(canvas, deps) {
     deps.onRender();
   }
 
+  /** @param {PointerEvent} event */
   function onPointerMove(event) {
-    if (state.pointerId !== undefined && event.pointerId !== state.pointerId) return;
+    if ('pointerId' in state && event.pointerId !== state.pointerId) return;
     const pt = getCanvasPoint(event);
     if (activePointers.has(event.pointerId)) {
       activePointers.set(event.pointerId, pt);
@@ -251,7 +280,7 @@ export function createInteractionController(canvas, deps) {
     const snapStep = event.shiftKey ? 0.5 : 1;
 
     if (state.kind === INTERACTION_STATES.MOVING_BUILDING) {
-      moveDraggedBuilding(event, world, snapStep);
+      moveDraggedBuilding(state, event, world, snapStep);
       return;
     }
 
@@ -278,10 +307,12 @@ export function createInteractionController(canvas, deps) {
     }
   }
 
+  /** @param {number} pointerId */
   function releaseCapture(pointerId) {
     if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
   }
 
+  /** @param {PointerEvent} event */
   function endPointer(event) {
     if (!activePointers.delete(event.pointerId)) return;
     releaseCapture(event.pointerId);
@@ -294,7 +325,7 @@ export function createInteractionController(canvas, deps) {
     }
 
     // Ignore pointerup from unrelated buttons/pointers (e.g. right-click while dragging)
-    if (state.pointerId !== undefined && event.pointerId !== state.pointerId) {
+    if ('pointerId' in state && event.pointerId !== state.pointerId) {
       return;
     }
 
@@ -328,6 +359,7 @@ export function createInteractionController(canvas, deps) {
     deps.onRender();
   }
 
+  /** @param {MouseEvent} event */
   function onDoubleClick(event) {
     const pt = getCanvasPoint(event);
     if (pt.x <= CAMERA_LIMITS.RULER_WIDTH_PX) return;
@@ -337,6 +369,7 @@ export function createInteractionController(canvas, deps) {
     }
   }
 
+  /** @param {WheelEvent} event */
   function onWheel(event) {
     event.preventDefault();
     const pt = getCanvasPoint(event);
@@ -371,6 +404,7 @@ export function createInteractionController(canvas, deps) {
     deps.onRender();
   }
 
+  /** @param {MouseEvent} event */
   function onContextMenu(event) {
     if (typeof deps.onContextMenu !== 'function') return;
     event.preventDefault();
@@ -416,6 +450,7 @@ export function createInteractionController(canvas, deps) {
     isResizingWidth: () =>
       state.kind === INTERACTION_STATES.RESIZING_HANDLE &&
       (state.handleKind === 'resize-width-left' || state.handleKind === 'resize-width-right'),
+    /** @param {string} key */
     clearHoverIf: (key) => {
       if (hoveredBuildingKey === key) hoveredBuildingKey = null;
     },

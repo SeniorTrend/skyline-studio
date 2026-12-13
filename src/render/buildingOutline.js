@@ -1,9 +1,18 @@
+// @ts-check
 import { getBulkheadRect } from '../buildingGeometry.js';
 import { getBulkheadScreenPoly } from './crown.js';
 import { getZoneBoxesForBuilding, hasSteppedMassing, strokeSteppedSilhouette, traceTrapezoidPath } from './massing.js';
 import { worldToScreen } from '../camera.js';
 import { snapDevicePx, snapHalfDevicePx, strokeSnappedRect } from './canvasPrimitives.js';
 
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('../types/domain.js').Building} building
+ * @param {import('../types/view.js').Camera} camera
+ * @param {number} dpr
+ * @param {string} color
+ * @param {number} lineWidth
+ */
 export function drawBuildingOutlineOverlay(ctx, building, camera, dpr, color, lineWidth) {
   const bl = worldToScreen(camera, building.x, 0);
   const tr = worldToScreen(camera, building.x + building.width, building.height);

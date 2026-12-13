@@ -1,8 +1,11 @@
+// @ts-check
+/** @import * as Paint from '../types/render.js' */
 import { worldToScreen } from '../camera.js';
 import { snapDevicePx, snapHalfDevicePx } from './canvasPrimitives.js';
 import { traceTrapezoidPath } from './massing.js';
 import { drawMechanicalZone } from './mechanical.js';
 
+/** @param {CanvasRenderingContext2D} ctx @param {Paint.BuildingFrame} frame */
 export function drawFacade(ctx, {
   building, tone, camera, dpr, flags, hairline, stepped, bulkhead, left, right, top, bottom, boxes,
 }) {
@@ -24,6 +27,14 @@ export function drawFacade(ctx, {
     }
   }
 
+  /**
+   * @param {import('../types/domain.js').ZoneGeometry} zoneGeometry
+   * @param {number} zoneLeft
+   * @param {number} zoneTop
+   * @param {number} zoneBottom
+   * @param {number} zoneWidthPx
+   * @param {number} zoneHeightPx
+   */
   function drawLobbyBays(zoneGeometry, zoneLeft, zoneTop, zoneBottom, zoneWidthPx, zoneHeightPx) {
     const lobbyGrad = ctx.createLinearGradient(zoneLeft, zoneTop, zoneLeft, zoneBottom);
     lobbyGrad.addColorStop(0, tone.lobbyFill);

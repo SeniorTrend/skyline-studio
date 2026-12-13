@@ -1,6 +1,20 @@
+// @ts-check
+/** @import * as Paint from '../types/render.js' */
 import { worldToScreen } from '../camera.js';
 import { snapDevicePx, snapHalfDevicePx, strokeSnappedRect } from './canvasPrimitives.js';
 
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('../types/domain.js').Building} building
+ * @param {Extract<import('../types/domain.js').ZoneGeometry, {kind: 'mechanical'}>} zoneGeometry
+ * @param {Paint.Tone} tone
+ * @param {import('../types/view.js').Camera} camera
+ * @param {number} dpr
+ * @param {number} left
+ * @param {number} widthPx
+ * @param {number} zoneTop
+ * @param {number} zoneBottom
+ */
 export function drawMechanicalZone(ctx, building, zoneGeometry, tone, camera, dpr, left, widthPx, zoneTop, zoneBottom) {
   const zoneHeightPx = Math.max(2, zoneBottom - zoneTop);
   const style = zoneGeometry.mechStyle || 'barcode';

@@ -1,3 +1,5 @@
+import { hitTestBuildings } from '../src/buildingGeometry.js';
+import { exportBuildingToSvg } from '../src/export/visualExporter.js';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -150,5 +152,30 @@ describe('multi-layer renderer & layer cache pool', () => {
         [90, 100],
       ]
     );
+  });
+});
+
+describe('offset tower profile across drawing and editing', () => {
+  test('lobby and roof handles follow their top spans while side handles resize the site', () => {
+    const tower = makeBuilding({ zones: [
+      { kind: 'lobby', width: 40, offsetRatio: 1, floors: 1, floorHeight: 8 },
+      { kind: 'occupied', width: 30, offsetRatio: 1, floors: 12, floorHeight: 4, taperLeftDeg: 5 },
+    ] });
+    const camera = createCamera(800, 600);
+    const handles = getBuildingHandles(tower, camera);
+    assert.equal(handles.left.x, 200);
+    assert.equal(handles.right.x, 260);
+    assert.equal(handles.lobby.x, 240);
+    assert.equal(handles.roof.x, 247.1);
+    assert.equal(hitTestBuildings([tower], 231, 55), null);
+    assert.equal(hitTestBuildings([tower], 235, 55)?.key, tower.key);
+    assert.equal(tower.floors.at(-1).topLeft, 234.2);
+    const ctx = createMockCtx();
+    const edges = [];
+    ctx.lineTo = (x, y) => edges.push([x, y]);
+    renderSkyline(ctx, { camera, buildings: [tower], dpr: 1, buildingsVersion: 1 });
+    assert.ok(edges.some(([x, y]) => x === 234 && y === handles.roof.y));
+    const svg = exportBuildingToSvg(tower);
+    assert.ok(svg.includes('26.00,69.00 56.00,69.00 56.00,21.00 30.20,21.00'));
   });
 });

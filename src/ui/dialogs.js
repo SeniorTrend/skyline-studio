@@ -1,3 +1,6 @@
+// @ts-check
+/** @import {PaletteAction} from '../types/studio.js' */
+import { createControllerScope } from './controllerScope.js';
 // Minimal native <dialog> controllers for destructive Clear All confirmation and Changelog reference.
 // Everyday controls (Files, Savefiles, Buildings, Generator) now live inline in the Left Studio Sidebar.
 
@@ -6,6 +9,7 @@ import { CHANGELOG_ENTRIES } from '../changelog.js';
 import { COPYRIGHT_NOTICE, LICENSE_TEXT } from '../license.js';
 import { formatShortcut } from '../input/keybindings.js';
 
+/** @param {ReturnType<typeof import('./studio/mountDialogs.js').dialogControls> & {onConfirmClearAll(): void}} options */
 export function createDialogsController({
   confirmClearDialog,
   clearDialogDesc,
@@ -37,27 +41,33 @@ export function createDialogsController({
   btnCloseLicenseX,
   onConfirmClearAll,
 }) {
+  const scope = createControllerScope();
+  let copyTimer = 0;
+  /** @type {(() => void) | null} */
   let pendingReplaceAction = null;
+  /** @type {(() => void) | null} */
   let pendingDeleteAction = null;
+  /** @type {PaletteAction[]} */
   let paletteActions = [];
 
   // Consume Escape before the canvas sees it. A non-modal dialog opened
   // with show() also needs an explicit close, unlike a modal dialog.
+  /** @param {HTMLDialogElement} dialog @param {HTMLElement} button @param {() => void} clearPending */
   function bindCancel(dialog, button, clearPending) {
     if (!dialog) return;
     function cancel() {
       clearPending();
       dialog.close();
     }
-    button?.addEventListener('click', cancel);
-    dialog.addEventListener('keydown', event => {
+    scope.listen(button, 'click', cancel);
+    scope.listen(dialog, 'keydown', event => {
       if (event.key !== 'Escape' || event.isComposing || !dialog.open) return;
       event.preventDefault();
       event.stopPropagation();
       cancel();
     });
-    dialog.addEventListener('cancel', clearPending);
-    dialog.addEventListener('close', () => {
+    scope.listen(dialog, 'cancel', clearPending);
+    scope.listen(dialog, 'close', () => {
       if (!dialog.open) clearPending();
     });
   }
@@ -66,17 +76,25 @@ export function createDialogsController({
   bindCancel(confirmReplaceDialog, btnCancelReplace, () => { pendingReplaceAction = null; });
   bindCancel(deleteWarnDialog, btnCancelDeleteWarn, () => { pendingDeleteAction = null; });
 
-  btnConfirmClear.addEventListener('click', () => {
+  function cancelDelete() {
+    pendingDeleteAction = null;
+    if (deleteWarnDialog?.open) deleteWarnDialog.close();
+  }
+
+  scope.listen(btnConfirmClear, 'click', () => {
+    cancelDelete();
     confirmClearDialog.close();
     onConfirmClearAll();
   });
 
-  btnConfirmReplace.addEventListener('click', () => {
+  scope.listen(btnConfirmReplace, 'click', () => {
     const fn = pendingReplaceAction;
     pendingReplaceAction = null;
+    cancelDelete();
     confirmReplaceDialog.close();
     if (fn) fn();
   });
+  /** @param {HTMLDialogElement} dialogEl */
   function openModalSafe(dialogEl) {
     if (dialogEl && !dialogEl.open) {
       dialogEl.showModal();
@@ -84,14 +102,13 @@ export function createDialogsController({
   }
 
   // Non-blocking delete warning dialog for user-edited buildings (opened via .show(), not .showModal())
-  btnConfirmDeleteWarn?.addEventListener('click', () => {
+  scope.listen(btnConfirmDeleteWarn, 'click', () => {
     const fn = pendingDeleteAction;
-    pendingDeleteAction = null;
-    deleteWarnDialog?.close();
+    cancelDelete();
     if (fn) fn();
   });
-  btnCloseShortcuts?.addEventListener('click', () => shortcutsDialog?.close());
-  btnClosePalette?.addEventListener('click', () => paletteDialog?.close());
+  scope.listen(btnCloseShortcuts, 'click', () => shortcutsDialog?.close());
+  scope.listen(btnClosePalette, 'click', () => paletteDialog?.close());
 
   function renderPaletteItems(query = '') {
     if (!paletteListEl) return;
@@ -122,23 +139,23 @@ export function createDialogsController({
     }
   }
 
-  paletteInput?.addEventListener('input', () => renderPaletteItems(paletteInput.value));
-  paletteInput?.addEventListener('keydown', (e) => {
+  scope.listen(paletteInput, 'input', () => renderPaletteItems(paletteInput.value));
+  scope.listen(paletteInput, 'keydown', (e) => {
     if (e.key === 'Enter') {
       const firstBtn = paletteListEl?.querySelector('.palette-item-btn');
-      if (firstBtn) {
+      if (firstBtn instanceof HTMLButtonElement) {
         e.preventDefault();
         firstBtn.click();
       }
     }
   });
 
-  btnCloseChangelog.addEventListener('click', () => changelogDialog.close());
+  scope.listen(btnCloseChangelog, 'click', () => changelogDialog.close());
 
   const aboutCopyEl = changelogDialog?.querySelector('#about-copyright');
   if (aboutCopyEl) aboutCopyEl.textContent = COPYRIGHT_NOTICE;
 
-  btnOpenLicense?.addEventListener('click', () => {
+  scope.listen(btnOpenLicense, 'click', () => {
     if (licenseTextBox) licenseTextBox.value = LICENSE_TEXT;
     openModalSafe(licenseDialog);
     if (licenseTextBox) {
@@ -146,9 +163,9 @@ export function createDialogsController({
       licenseTextBox.select();
     }
   });
-  btnCloseLicense?.addEventListener('click', () => licenseDialog?.close());
-  btnCloseLicenseX?.addEventListener('click', () => licenseDialog?.close());
-  btnCopyLicense?.addEventListener('click', async () => {
+  scope.listen(btnCloseLicense, 'click', () => licenseDialog?.close());
+  scope.listen(btnCloseLicenseX, 'click', () => licenseDialog?.close());
+  scope.listen(btnCopyLicense, 'click', async () => {
     if (!licenseTextBox) return;
     const text = licenseTextBox.value;
     try {
@@ -158,8 +175,10 @@ export function createDialogsController({
         licenseTextBox.select();
         document.execCommand?.('copy');
       }
+      if (scope.signal.aborted) return;
       btnCopyLicense.textContent = 'Copied!';
-      setTimeout(() => {
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => {
         if (btnCopyLicense) btnCopyLicense.textContent = 'Copy';
       }, 1500);
     } catch {
@@ -202,11 +221,26 @@ export function createDialogsController({
   renderChangelog();
 
   return {
+    cancelDelete,
+    destroy() {
+      scope.destroy();
+      clearTimeout(copyTimer);
+      pendingReplaceAction = null;
+      pendingDeleteAction = null;
+      paletteActions = [];
+      for (const dialog of [confirmClearDialog, confirmReplaceDialog, deleteWarnDialog,
+        shortcutsDialog, paletteDialog, changelogDialog, licenseDialog]) {
+        if (dialog?.open) dialog.close();
+      }
+      paletteListEl?.replaceChildren();
+    },
+    /** @param {number} count */
     openClearConfirm(count) {
       if (count === 0) return;
       clearDialogDesc.textContent = `This will remove all ${count} ${count === 1 ? 'building' : 'buildings'} currently on the canvas.`;
       openModalSafe(confirmClearDialog);
     },
+    /** @param {{title: string, description: string, confirmLabel?: string, onConfirm: () => void}} options */
     openReplaceConfirm({ title, description, confirmLabel = 'Replace Skyline', onConfirm }) {
       replaceDialogTitle.textContent = title;
       replaceDialogDesc.textContent = description;
@@ -214,6 +248,7 @@ export function createDialogsController({
       pendingReplaceAction = onConfirm;
       openModalSafe(confirmReplaceDialog);
     },
+    /** @param {{buildingName: string, onConfirm: () => void}} options */
     openDeleteBuildingConfirm({ buildingName, onConfirm }) {
       if (!deleteWarnDialog) {
         onConfirm?.();
@@ -227,6 +262,7 @@ export function createDialogsController({
         deleteWarnDialog.show(); // Non-blocking: does not dim or lock the canvas
       }
     },
+    /** @param {readonly {label: string, keys: readonly string[]}[]} [bindings] */
     openShortcuts(bindings = []) {
       if (!shortcutsDialog || !shortcutsBodyEl) return;
       const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || '');
@@ -248,6 +284,7 @@ export function createDialogsController({
       }
       openModalSafe(shortcutsDialog);
     },
+    /** @param {PaletteAction[]} [actions] */
     openCommandPalette(actions = []) {
       if (!paletteDialog) return;
       paletteActions = actions;

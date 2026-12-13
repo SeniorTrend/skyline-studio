@@ -1,16 +1,22 @@
+// @ts-check
 // WAI-ARIA Authoring Practices (APG) keyboard navigation helpers for tablists and dialogs.
 
+import { createControllerScope } from './controllerScope.js';
+/** @param {ParentNode} [root] */
 export function bindTablistArrowNav(root = document) {
-  if (!root?.querySelectorAll) return;
-  for (const tablist of root.querySelectorAll('[role="tablist"]')) {
+  const scope = createControllerScope();
+  const tablists = /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('[role="tablist"]'));
+  for (const tablist of tablists) {
     if (tablist.dataset.apgBound === 'true') continue;
     tablist.dataset.apgBound = 'true';
+    scope.onDestroy(() => { delete tablist.dataset.apgBound; });
 
-    tablist.addEventListener('keydown', (e) => {
+    scope.listen(tablist, 'keydown', (e) => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
-      const tabs = Array.from(tablist.querySelectorAll('[role="tab"]:not([disabled])'));
+      const buttons = /** @type {NodeListOf<HTMLElement>} */ (tablist.querySelectorAll('[role="tab"]:not([disabled])'));
+      const tabs = Array.from(buttons);
       if (tabs.length < 2) return;
-      const idx = tabs.indexOf(document.activeElement);
+      const idx = tabs.findIndex(tab => tab === document.activeElement);
       if (idx === -1) return;
 
       e.preventDefault();
@@ -24,4 +30,5 @@ export function bindTablistArrowNav(root = document) {
       tabs[nextIdx].click();
     });
   }
+  return { destroy: scope.destroy };
 }

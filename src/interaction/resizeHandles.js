@@ -1,9 +1,13 @@
+// @ts-check
+/** @import { Building } from '../types/domain.js' */
+/** @import * as Interaction from '../types/interaction.js' */
 // Pure geometry calculations for interactive building resize handles & smart snapping.
 
 import { LIMITS } from '../constants.js';
 import { computeStructureMetrics } from '../buildingGeometry.js';
 import { clamp, roundTo } from '../math.js';
 
+/** @param {Building} building */
 export function findRoofResizeZone(building) {
   for (let i = building.zones.length - 1; i >= 0; i--) {
     if (building.zones[i].kind === 'occupied') return building.zones[i];
@@ -18,6 +22,9 @@ export function findRoofResizeZone(building) {
  *   - Highlighted zone active -> that highlighted zone
  *   - Setbacks present & no highlight -> highest occupied/mechanical zone
  *   - Uniform tower -> 'global' (all zones + site width together)
+ * @param {Building | null} building
+ * @param {{activeTab?: string, highlightedZoneKey?: string | null}} [options]
+ * @returns {Interaction.WidthTarget}
  */
 export function resolveWidthDragTarget(building, { activeTab = 'structure', highlightedZoneKey = null } = {}) {
   if (!building) return { mode: 'site', zoneKey: null };
@@ -40,7 +47,10 @@ export function resolveWidthDragTarget(building, { activeTab = 'structure', high
 }
 
 /**
- * Pure helper: Computes Smart Guide snapping for horizontal building drags.
+ * Computes Smart Guide snapping for horizontal building drags.
+ * @param {Building | null} movingBuilding
+ * @param {number} candidateX
+ * @param {Building[]} allBuildings
  * Snaps to neighboring building edges or standard 10 m gap within `snapThreshold` m.
  */
 export function computeSmartSnapX(
@@ -85,6 +95,14 @@ export function computeSmartSnapX(
   };
 }
 
+/**
+ * @param {Building} initial
+ * @param {string} buildingKey
+ * @param {Interaction.HandleKind} handleKind
+ * @param {Interaction.WidthTarget | null} widthDragTarget
+ * @param {Interaction.Point} world
+ * @returns {Interaction.ResizePatch}
+ */
 function computeWidthPatch(initial, buildingKey, handleKind, widthDragTarget, world) {
   const mode = widthDragTarget?.mode || 'site';
   const zoneKey = widthDragTarget?.zoneKey || null;
@@ -128,6 +146,9 @@ function computeWidthPatch(initial, buildingKey, handleKind, widthDragTarget, wo
 /**
  * Computes the model patch for an active RESIZING_HANDLE interaction.
  * Returns null if the handle or target zone is not applicable.
+ * @param {Pick<Interaction.ResizeGesture, 'handleKind' | 'buildingKey' | 'targetZoneKey' | 'widthDragTarget' | 'initial'>} gesture
+ * @param {Interaction.Point} world
+ * @returns {Interaction.ResizePatch | null}
  */
 export function computeResizeHandlePatch(
   { handleKind, buildingKey, targetZoneKey, widthDragTarget = null, initial },

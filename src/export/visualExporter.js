@@ -1,3 +1,5 @@
+// @ts-check
+/** @import {Building} from '../types/domain.js' */
 // Visual Export module:
 // - Building-only Export: PNG and Vector SVG at 1:1 metric scale (1 user unit / pixel = 1 meter)
 // - Skyline Map Export: PNG-only full skyline elevation at 1:1 metric scale
@@ -17,6 +19,7 @@ export { exportBuildingToSvg } from './buildingSvg.js';
 /**
  * Renders a single isolated building at exact 1:1 metric scale onto a transparent PNG Blob.
  */
+/** @param {Building} building @returns {Promise<Blob | null>} */
 export function exportBuildingToPngBlob(
   building,
   { highContrast = false, isDusk = false, crispFloorLines = false, paddingM = 16 } = {}
@@ -63,6 +66,7 @@ export function exportBuildingToPngBlob(
 /**
  * Exports the full skyline map at exact 1:1 metric scale as PNG only.
  */
+/** @param {Building[]} buildings @returns {Promise<{blob: Blob | null, width: number, height: number, clamped: boolean} | null>} */
 export function exportSkylineMapToPngBlob(
   buildings,
   {

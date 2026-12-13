@@ -1,10 +1,16 @@
+// @ts-check
+/** @import * as Editor from '../../types/editor.js' */
+/** @import * as Domain from '../../types/domain.js' */
 // Coordinate the shared Structure panel. Each control group owns its own DOM updates.
+import { createControllerScope } from '../controllerScope.js';
 import { computeStructureMetrics } from '../../buildingGeometry.js';
 import { createBulkheadControls } from './bulkheadControls.js';
 import { createTaperGroups } from './taperGroups.js';
 import { createZoneCards } from './zoneCards.js';
 
+/** @param {Editor.TabOptions} options */
 export function createStructureTabController(options) {
+  const scope = createControllerScope();
   const {
     panelEl,
     structLargestWidthEl,
@@ -26,13 +32,13 @@ export function createStructureTabController(options) {
   const zoneCards = createZoneCards(options);
 
   if (btnAddTaperGroup) {
-    btnAddTaperGroup.addEventListener('click', () => {
+    scope.listen(btnAddTaperGroup, 'click', () => {
       if (getCurrentBuildingKey()) callbacks.onAddTaperGroup?.();
     });
   }
 
   if (btnClearZoneHighlight) {
-    btnClearZoneHighlight.addEventListener('click', () => {
+    scope.listen(btnClearZoneHighlight, 'click', () => {
       callbacks.onHighlightZone?.(null);
     });
   }
@@ -40,23 +46,23 @@ export function createStructureTabController(options) {
   // Clicking empty background inside Structure tab clears active zone highlight (#27)
   const structPane = panelEl?.querySelector('[data-editor-tabpanel="structure"]');
   if (structPane) {
-    structPane.addEventListener('click', (e) => {
+    scope.listen(structPane, 'click', (e) => {
       if (!getHighlightedZoneKey?.()) return;
-      if (e.target.closest('.zone-card') || e.target.closest('button') || e.target.closest('input') || e.target.closest('select')) {
+      if (e.target instanceof Element && e.target.closest('.zone-card, button, input, select')) {
         return;
       }
       callbacks.onHighlightZone?.(null);
     });
   }
 
-  btnAddZone.addEventListener('click', () => {
+  scope.listen(btnAddZone, 'click', () => {
     if (getCurrentBuildingKey()) callbacks.onAddZone('occupied');
   });
-  btnAddMech.addEventListener('click', () => {
+  scope.listen(btnAddMech, 'click', () => {
     if (getCurrentBuildingKey()) callbacks.onAddZone('mechanical');
   });
   if (selectAddZoneKind) {
-    selectAddZoneKind.addEventListener('change', () => {
+    scope.listen(selectAddZoneKind, 'change', () => {
       const chosen = selectAddZoneKind.value;
       selectAddZoneKind.value = '';
       if (getCurrentBuildingKey() && (chosen === 'occupied' || chosen === 'mechanical')) {
@@ -65,6 +71,7 @@ export function createStructureTabController(options) {
     });
   }
 
+  /** @param {Domain.Building} selected */
   function syncStructureSummary(selected) {
     const struct = computeStructureMetrics(selected);
     if (structLargestWidthEl) structLargestWidthEl.textContent = `${struct.largestStructuralWidth.toFixed(1)} m`;
@@ -82,6 +89,7 @@ export function createStructureTabController(options) {
     }
   }
 
+  /** @param {Domain.Building} selected */
   function render(selected) {
     syncStructureSummary(selected);
 
@@ -104,5 +112,7 @@ export function createStructureTabController(options) {
     zoneCards.reset();
   }
 
-  return { render, reset };
+  scope.onDestroy(bulkhead.destroy);
+  scope.onDestroy(reset);
+  return { render, reset, destroy: scope.destroy };
 }

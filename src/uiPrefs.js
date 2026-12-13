@@ -1,3 +1,5 @@
+// @ts-check
+/** @import {PreferencePatch, Panel} from './types/studio.js' */
 // Autosaved UI preferences, theme state, defaults, experimental flags, and global last-zone memory.
 
 import { MECH_STYLES, ZONE_POSITION_MODES } from './constants.js';
@@ -12,7 +14,9 @@ export const PANEL_SIZE_LIMITS = Object.freeze({
   MAX_HEIGHT: 960,
 });
 
+/** @param {{ width?: number | null, height?: number | null }} [size] */
 export function clampPanelSize({ width = null, height = null } = {}) {
+  /** @param {number | null} val @param {number} min @param {number} max */
   const clampDim = (val, min, max) => {
     if (val === null || val === undefined || !Number.isFinite(Number(val))) return null;
     return Math.round(Math.min(max, Math.max(min, Number(val))));
@@ -23,6 +27,7 @@ export function clampPanelSize({ width = null, height = null } = {}) {
   };
 }
 
+/** @returns {import('./types/studio.js').UiPreferences} */
 export function createDefaultUiPrefs() {
   return {
     theme: 'system', // 'system' | 'light' | 'dark'
@@ -71,28 +76,37 @@ export function createDefaultUiPrefs() {
   };
 }
 
+/**
+ * @template {string} T
+ * @param {T | undefined} value
+ * @param {readonly string[]} choices
+ * @param {T} fallback
+ * @returns {T}
+ */
+function choice(value, choices, fallback) {
+  return value && choices.includes(value) ? value : fallback;
+}
+
+/** @param {PreferencePatch} raw @returns {import('./types/studio.js').UiPreferences} */
 function sanitizePrefs(raw) {
   const base = createDefaultUiPrefs();
   if (!raw || typeof raw !== 'object') return base;
 
-  const theme = ['system', 'light', 'dark'].includes(raw.theme) ? raw.theme : base.theme;
-  const canvasBackdrop = ['auto', 'dusk', 'daylight'].includes(raw.canvasBackdrop)
-    ? raw.canvasBackdrop
-    : base.canvasBackdrop;
+  const theme = choice(raw.theme, ['system', 'light', 'dark'], base.theme);
+  const canvasBackdrop = choice(raw.canvasBackdrop, ['auto', 'dusk', 'daylight'], base.canvasBackdrop);
   const compassFacing = raw.compassFacing === 'south' ? 'south' : 'north';
   const layoutMode = raw.layoutMode === 'floating' ? 'floating' : 'docked';
   const sidebarOpen = typeof raw.sidebarOpen === 'boolean' ? raw.sidebarOpen : base.sidebarOpen;
-  const sidebarTab = ['buildings', 'files', 'generate'].includes(raw.sidebarTab)
-    ? raw.sidebarTab
-    : 'buildings';
+  const sidebarTab = choice(raw.sidebarTab, ['buildings', 'files', 'generate'], base.sidebarTab);
   const rawWin = raw.windows || {};
+  /** @param {Partial<Panel> | undefined} w @param {Omit<Panel, "width" | "height">} fallback @returns {Panel} */
   const sanitizeWin = (w, fallback) => {
     const sz = clampPanelSize({ width: w?.width, height: w?.height });
     return {
       open: typeof w?.open === 'boolean' ? w.open : fallback.open,
       mode: w?.mode === 'floating' ? 'floating' : 'docked',
-      x: Number.isFinite(Number(w?.x)) && w?.x !== null ? Math.round(Number(w.x)) : null,
-      y: Number.isFinite(Number(w?.y)) && w?.y !== null ? Math.round(Number(w.y)) : null,
+      x: Number.isFinite(Number(w?.x)) && w?.x !== null ? Math.round(Number(w?.x)) : null,
+      y: Number.isFinite(Number(w?.y)) && w?.y !== null ? Math.round(Number(w?.y)) : null,
       width: sz.width,
       height: sz.height,
     };
@@ -113,9 +127,7 @@ function sanitizePrefs(raw) {
   };
   const onboardingDone = Boolean(raw.onboardingDone);
   const hideReminderSeen = Boolean(raw.hideReminderSeen);
-  const layerFilter = ['all', 'foreground', 'background'].includes(raw.layerFilter)
-    ? raw.layerFilter
-    : 'all';
+  const layerFilter = choice(raw.layerFilter, ['all', 'foreground', 'background'], base.layerFilter);
   const allViewMode = raw.allViewMode === 'divided' ? 'divided' : 'tree';
   const subtreeOpen = {
     foreground: raw.subtreeOpen?.foreground !== false,
@@ -128,14 +140,12 @@ function sanitizePrefs(raw) {
     occupiedFloors: Math.min(60, Math.max(1, Math.round(Number(d.occupiedFloors) || base.defaults.occupiedFloors))),
     mechFloorHeight: Math.min(50, Math.max(3.5, Number(d.mechFloorHeight) || base.defaults.mechFloorHeight)),
     mechFloors: Math.min(20, Math.max(1, Math.round(Number(d.mechFloors) || base.defaults.mechFloors))),
-    mechStyle: MECH_STYLES.includes(d.mechStyle) ? d.mechStyle : base.defaults.mechStyle,
+    mechStyle: choice(d.mechStyle, MECH_STYLES, base.defaults.mechStyle),
     inheritLastZone: d.inheritLastZone !== false,
     inheritSetbacks: d.inheritSetbacks !== false,
     inheritTapering: d.inheritTapering !== false,
     allowInheritedOverhangs: d.allowInheritedOverhangs === true,
-    zonePositionMode: ZONE_POSITION_MODES.includes(d.zonePositionMode)
-      ? d.zonePositionMode
-      : base.defaults.zonePositionMode,
+    zonePositionMode: choice(d.zonePositionMode, ZONE_POSITION_MODES, base.defaults.zonePositionMode),
   };
 
   const a11y = raw.accessibility || {};
@@ -180,6 +190,7 @@ function sanitizePrefs(raw) {
   };
 }
 
+/** @param {import('./types/document.js').WorkspaceAdapter | null} [storageObj] */
 export function createUiPrefsStore(storageObj = null) {
   const storage =
     storageObj ||
@@ -194,6 +205,7 @@ export function createUiPrefsStore(storageObj = null) {
         prefs = sanitizePrefs(JSON.parse(raw));
       } else {
         // Migrate legacy layout mode or color-scheme keys if present
+        /** @type {PreferencePatch} */
         const legacyPatch = {};
         const legacyLayout = storage.getItem('skyline-studio-layout-mode');
         if (legacyLayout === 'floating') legacyPatch.layoutMode = 'floating';
@@ -226,6 +238,7 @@ export function createUiPrefsStore(storageObj = null) {
     get() {
       return prefs;
     },
+    /** @param {PreferencePatch} patch */
     update(patch) {
       const nextSidebar = {
         ...prefs.windows.sidebar,

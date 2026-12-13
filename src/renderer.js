@@ -1,3 +1,4 @@
+// @ts-check
 // Editor renderer. The reusable scene owns its own cache and imports no editing tools.
 import { createSceneRenderer } from './render/scene.js';
 import { drawElevationRuler } from './render/environment.js';
@@ -18,6 +19,7 @@ const scene = createSceneRenderer();
 export const resetRendererCaches = scene.resetCaches;
 export const getRendererCacheStats = scene.getCacheStats;
 
+/** @param {CanvasRenderingContext2D} ctx @param {import('./types/render.js').EditorFrame} state */
 export function renderSkyline(ctx, state) {
   const {
     camera,

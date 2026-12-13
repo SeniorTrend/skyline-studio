@@ -1,6 +1,14 @@
+// @ts-check
+/** @import * as Editor from '../../types/editor.js' */
+/** @import * as Domain from '../../types/domain.js' */
 import { LIMITS } from '../../constants.js';
 import { numberField } from './numberField.js';
 
+/**
+ * @param {Domain.Zone} zone
+ * @param {Domain.ZoneGeometry} zoneGeometry
+ * @param {Editor.EditorCallbacks} callbacks
+ */
 export function buildFloorControls(zone, zoneGeometry, callbacks) {
   const row = document.createElement('div');
   row.className = 'zone-card-inputs';
@@ -25,13 +33,14 @@ export function buildFloorControls(zone, zoneGeometry, callbacks) {
   return row;
 }
 
+/** @param {HTMLElement} card @param {Domain.ZoneGeometry} zoneGeometry */
 export function syncFloorControls(card, zoneGeometry) {
-  const floorsInput = card.querySelector('.zone-floors-input');
+  const floorsInput = /** @type {HTMLInputElement | null} */ (card.querySelector('.zone-floors-input'));
   if (floorsInput && document.activeElement !== floorsInput) {
     floorsInput.value = String(zoneGeometry.floors);
   }
 
-  const heightInput = card.querySelector('.zone-height-input');
+  const heightInput = /** @type {HTMLInputElement | null} */ (card.querySelector('.zone-height-input'));
   if (heightInput && document.activeElement !== heightInput) {
     heightInput.value = zoneGeometry.floorHeight.toFixed(1);
   }

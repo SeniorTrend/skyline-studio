@@ -1,9 +1,23 @@
+// @ts-check
 // Canvas-specific shortcuts defer to the application, dialogs and text editing.
 import { defaultIsTypingTarget } from '../input/keybindings.js';
 
+/** @param {Window} host @param {KeyboardEvent} event */
+export function dialogOwnsKeyboard(host, event) {
+  const source = event.target;
+  if (source && 'closest' in source && typeof source.closest === 'function' && source.closest('dialog')) return true;
+  return Boolean(host.document?.querySelector('dialog:modal'));
+}
+
+/**
+ * @param {Window} target
+ * @param {import('../types/interaction.js').CanvasKeyboardActions} actions
+ */
 export function createCanvasKeyboard(target, { onSpace, onZoomStep, onDeselect }) {
+  /** @param {KeyboardEvent} event */
   function keydown(event) {
-    if (event.defaultPrevented || event.target?.closest?.('dialog') || defaultIsTypingTarget(event.target)) return;
+    if (event.defaultPrevented || defaultIsTypingTarget(event.target)) return;
+    if (dialogOwnsKeyboard(target, event)) return;
     if (event.code === 'Space') {
       event.preventDefault();
       onSpace(true);
@@ -18,6 +32,7 @@ export function createCanvasKeyboard(target, { onSpace, onZoomStep, onDeselect }
     }
   }
 
+  /** @param {KeyboardEvent} event */
   function keyup(event) {
     if (event.code === 'Space') onSpace(false);
   }

@@ -1,7 +1,14 @@
+// @ts-check
+/** @import * as Editor from '../../types/editor.js' */
+/** @import * as Domain from '../../types/domain.js' */
 import { LIMITS } from '../../constants.js';
 import { MECH_DEFAULTS } from '../../buildingSchema.js';
 import { createLabeledSlider, syncRangeVisual } from '../rangeSlider.js';
 
+/**
+ * @param {Extract<Domain.Zone, { kind: 'mechanical' }>} zone
+ * @param {Editor.EditorCallbacks} callbacks
+ */
 export function buildMechStylePanel(zone, callbacks) {
   const mechPanel = document.createElement('div');
   mechPanel.className = 'mech-style-panel';
@@ -28,7 +35,7 @@ export function buildMechStylePanel(zone, callbacks) {
   }
   styleSelect.value = zone.mechStyle || MECH_DEFAULTS.STYLE;
   styleSelect.addEventListener('change', () => {
-    callbacks.onUpdateZone(zone.key, { mechStyle: styleSelect.value });
+    callbacks.onUpdateZone(zone.key, { mechStyle: /** @type {Domain.MechanicalAppearance['mechStyle']} */ (styleSelect.value) });
   });
 
   styleRow.append(styleLabel, styleSelect);
@@ -121,8 +128,16 @@ export function buildMechStylePanel(zone, callbacks) {
   return mechPanel;
 }
 
+/**
+ * @param {HTMLElement} card
+ * @param {string} rangeSel
+ * @param {string} valSel
+ * @param {number} numericVal
+ * @param {(value: number) => string} formatVal
+ * @param {(value: number) => string} formatAria
+ */
 function syncSliderPair(card, rangeSel, valSel, numericVal, formatVal, formatAria) {
-  const range = card.querySelector(rangeSel);
+  const range = /** @type {HTMLInputElement | null} */ (card.querySelector(rangeSel));
   const val = card.querySelector(valSel);
   if (!range || !val) return;
   if (document.activeElement !== range) range.value = String(numericVal);
@@ -131,6 +146,10 @@ function syncSliderPair(card, rangeSel, valSel, numericVal, formatVal, formatAri
   val.textContent = formatVal(numericVal);
 }
 
+/**
+ * @param {HTMLElement} card
+ * @param {Extract<Domain.ZoneGeometry, { kind: 'mechanical' }>} zoneGeometry
+ */
 export function syncMechanicalControls(card, zoneGeometry) {
   syncSliderPair(
     card,

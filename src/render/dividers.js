@@ -1,7 +1,17 @@
+// @ts-check
+/** @import * as Paint from '../types/render.js' */
 import { getZoneSpanAtY } from '../buildingGeometry.js';
 import { worldToScreen } from '../camera.js';
 import { snapDevicePx, snapHalfDevicePx } from './canvasPrimitives.js';
 
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} left
+ * @param {number} right
+ * @param {number} lineY
+ * @param {string} strokeStyle
+ * @param {number} lineWidth
+ */
 function drawDividerLine(ctx, left, right, lineY, strokeStyle, lineWidth) {
   ctx.save();
   ctx.strokeStyle = strokeStyle;
@@ -13,11 +23,18 @@ function drawDividerLine(ctx, left, right, lineY, strokeStyle, lineWidth) {
   ctx.restore();
 }
 
+/**
+ * @param {Paint.Tone} tone
+ * @param {boolean} mechanical
+ * @param {boolean} lobby
+ * @param {string} fallback
+ */
 function dividerColor(tone, mechanical, lobby, fallback) {
   if (mechanical) return tone.mechLine;
   return lobby ? tone.lobbyLine : fallback;
 }
 
+/** @param {CanvasRenderingContext2D} ctx @param {Paint.BuildingFrame} frame */
 export function drawStructuralDividers(ctx, { building, camera, tone, dpr, top, bottom, hairline, boxes }) {
   // Per-zone structural divider bars + legacy building-level fallback
   const hasPerZoneDividers = building.zoneGeometries.some((z) => z.dividerMode && z.dividerMode !== 'none');
@@ -34,6 +51,7 @@ export function drawStructuralDividers(ctx, { building, camera, tone, dpr, top, 
     drawLegacyDividers();
   }
 
+  /** @param {import('../types/domain.js').ZoneGeometry} zoneGeometry @param {number[]} edges */
   function drawDividerEdges(zoneGeometry, edges) {
     for (const elevation of edges) {
       if (elevation <= 0.1 || Math.abs(elevation - building.height) < 0.08) continue;

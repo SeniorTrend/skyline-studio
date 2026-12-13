@@ -1,3 +1,7 @@
+// @ts-check
+/** @import {Workspace, SkylineDocument} from '../types/document.js' */
+import { createControllerScope } from './controllerScope.js';
+import { createDownload } from './download.js';
 // Inline Savefiles, Batch Operations, Manual Sorting, Strict Import, and Export Submenu controller.
 
 import { createKeyedList, setText } from './keyedList.js';
@@ -12,6 +16,7 @@ import {
   validateImportText,
 } from '../storage.js';
 
+/** @param {ReturnType<typeof import('./studio/mountFiles.js').fileControls> & {callbacks: import('../types/studio.js').SaveActions}} options */
 export function createFilesPanelController({
   inputSaveName,
   btnRenameSave,
@@ -37,37 +42,20 @@ export function createFilesPanelController({
   savesListEl,
   callbacks,
 }) {
+  /** @type {Set<string>} */
   const selectedKeys = new Set();
+  /** @type {Workspace | null} */
   let lastWorkspace = null;
-  const listeners = new AbortController();
-  const downloads = new Map();
+  const scope = createControllerScope();
+  const { listen } = scope;
+  const triggerDownload = createDownload(scope);
   const renderRows = createKeyedList(savesListEl, createSaveRow);
-
-  function listen(target, type, handler) {
-    target?.addEventListener(type, handler, { signal: listeners.signal });
-  }
-
-  function triggerDownload(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    downloads.set(url, setTimeout(() => {
-      downloads.delete(url);
-      URL.revokeObjectURL(url);
-    }, 1000));
-  }
+  /** @type {object | null} */
+  let pendingImport = null;
 
   function destroy() {
-    listeners.abort();
-    for (const [url, timer] of downloads) {
-      clearTimeout(timer);
-      URL.revokeObjectURL(url);
-    }
-    downloads.clear();
+    scope.destroy();
+    pendingImport = null;
     renderRows([]);
     closeExportMenu();
   }
@@ -84,6 +72,7 @@ export function createFilesPanelController({
     importErrorEl.dataset.state = isError ? 'error' : 'ok';
   }
 
+  /** @param {Workspace | null} workspace */
   function syncBatchUi(workspace) {
     const validKeys = new Set((workspace?.saves || []).map((s) => s.key));
     for (const key of Array.from(selectedKeys)) {
@@ -127,7 +116,7 @@ export function createFilesPanelController({
 
   listen(document, 'click', (e) => {
     if (!exportSubmenuEl || exportSubmenuEl.hidden) return;
-    if (!exportSubmenuEl.contains(e.target) && e.target !== btnExportMenuToggle) {
+    if (e.target instanceof Node && !exportSubmenuEl.contains(e.target) && e.target !== btnExportMenuToggle) {
       closeExportMenu();
     }
   });
@@ -208,9 +197,11 @@ export function createFilesPanelController({
   listen(inputImportFile, 'change', async () => {
     const file = inputImportFile.files?.[0];
     if (!file) return;
+    const request = {};
+    pendingImport = request;
     try {
       const text = await file.text();
-      if (listeners.signal.aborted) return;
+      if (pendingImport !== request) return;
       const validation = validateImportText(text);
       if (!validation.ok) {
         showImportDiagnostic(validation.message, true);
@@ -220,14 +211,18 @@ export function createFilesPanelController({
       showImportDiagnostic('');
       callbacks.onImportJson(text);
     } catch (err) {
-      if (listeners.signal.aborted) return;
-      const msg = err?.message || 'Import failed: invalid or unreadable file.';
+      if (pendingImport !== request) return;
+      const msg = err instanceof Error ? err.message : 'Import failed: invalid or unreadable file.';
       showImportDiagnostic(msg, true);
       callbacks.onAnnounce(msg);
+    } finally {
+      if (pendingImport === request) pendingImport = null;
     }
   });
 
+  /** @param {Workspace} workspace */
   function render(workspace, statusText = '') {
+    if (workspace.activeSaveKey !== lastWorkspace?.activeSaveKey) pendingImport = null;
     lastWorkspace = workspace;
     const active =
       workspace.saves.find((s) => s.key === workspace.activeSaveKey) || workspace.saves[0];
@@ -242,6 +237,7 @@ export function createFilesPanelController({
     renderRows(workspace.saves, workspace);
   }
 
+  /** @param {string} key */
   function createSaveRow(key) {
     const element = document.createElement('li');
     element.className = 'save-row';
@@ -270,12 +266,13 @@ export function createFilesPanelController({
     count.className = 'save-item-meta';
     select.append(indicator, title, badge, count);
     select.addEventListener('click', () => {
-      if (lastWorkspace.activeSaveKey !== key) callbacks.onSwitchSave(key);
+      if (lastWorkspace && lastWorkspace.activeSaveKey !== key) callbacks.onSwitchSave(key);
     });
 
     const sort = document.createElement('div');
     sort.className = 'save-sort-controls';
-    let position;
+    let position = 0;
+    /** @param {string} icon @param {number} step */
     function moveButton(icon, step) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -294,7 +291,9 @@ export function createFilesPanelController({
     remove.addEventListener('click', () => callbacks.onDeleteSave(key));
     element.append(checkbox, select, sort, remove);
 
+    /** @type {unknown[]} */
     let previous = [];
+    /** @param {SkylineDocument} save @param {number} index @param {Workspace} workspace */
     function update(save, index, workspace) {
       const active = workspace.activeSaveKey === key;
       const total = workspace.saves.length;
@@ -331,6 +330,7 @@ export function createFilesPanelController({
     exportXml,
     exportZip,
     importJson,
+    /** @param {string} text */
     setStatus(text) {
       if (saveStatusEl) saveStatusEl.textContent = text;
     },

@@ -26,6 +26,16 @@ function mount(t) {
 }
 
 describe('Shared Structure tab', () => {
+  test('closing a Structure controller detaches its bulkhead controls and zone cards', t => {
+    const { tab, inputBhHeight, zonesListEl, edits } = mount(t);
+    tab.render(makeBuilding());
+    tab.destroy();
+    inputBhHeight.value = '9';
+    inputBhHeight.fire('input');
+    assert.deepEqual(edits, []);
+    assert.equal(zonesListEl.children.length, 0);
+  });
+
   test('roof-first cards retain focused values, protect the lobby and update the intended zone', t => {
     const { doc, tab, zonesListEl, edits } = mount(t);
     tab.render(makeBuilding());

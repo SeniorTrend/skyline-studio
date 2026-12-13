@@ -1,8 +1,14 @@
+// @ts-check
+/** @import * as Paint from '../types/render.js' */
 import { getZoneSpanAtY } from '../buildingGeometry.js';
 import { computeSteppedSilhouetteSegments } from '../geometry/silhouette.js';
 import { worldToScreen } from '../camera.js';
 import { snapDevicePx, snapHalfDevicePx } from './canvasPrimitives.js';
 
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Paint.ScreenProfile & Pick<Paint.ScreenBounds, "top" | "bottom">} poly
+ */
 export function traceTrapezoidPath(ctx, poly) {
   ctx.beginPath();
   ctx.moveTo(poly.baseLeft, poly.bottom);
@@ -12,6 +18,13 @@ export function traceTrapezoidPath(ctx, poly) {
   ctx.closePath();
 }
 
+/**
+ * @param {import('../types/domain.js').ZoneGeometry} zoneGeometry
+ * @param {import('../types/domain.js').Building} building
+ * @param {import('../types/view.js').Camera} camera
+ * @param {number} dpr
+ * @param {number | null} [clipTopY]
+ */
 function getZoneScreenPoly(zoneGeometry, building, camera, dpr, clipTopY = null) {
   const fallbackLeft = Number.isFinite(zoneGeometry?.xLeft) ? zoneGeometry.xLeft : building.x;
   const fallbackRight = Number.isFinite(zoneGeometry?.xRight) ? zoneGeometry.xRight : building.x + building.width;
@@ -55,6 +68,7 @@ function getZoneScreenPoly(zoneGeometry, building, camera, dpr, clipTopY = null)
   };
 }
 
+/** @param {import('../types/domain.js').Building} building */
 export function hasSteppedMassing(building) {
   if (
     building.bulkhead?.integrateEquilateral ||
@@ -80,6 +94,12 @@ export function hasSteppedMassing(building) {
   return false;
 }
 
+/**
+ * @param {import('../types/domain.js').Building} building
+ * @param {import('../types/view.js').Camera} camera
+ * @param {number} dpr
+ * @param {Paint.RoofBounds} bulkhead
+ */
 export function getZoneBoxesForBuilding(building, camera, dpr, bulkhead) {
   const zoneGeometries = building.zoneGeometries || [];
   return zoneGeometries.map((zoneGeometry, zoneIndex) => {
@@ -91,6 +111,7 @@ export function getZoneBoxesForBuilding(building, camera, dpr, bulkhead) {
   });
 }
 
+/** @param {CanvasRenderingContext2D} ctx @param {Paint.BuildingFrame} frame */
 export function drawMassing(ctx, { camera, dpr, tone, flags, left, right, top, bottom, widthPx, heightPx, stepped, boxes }) {
   const groundBox = boxes[0] ?? { baseLeft: left, baseRight: right };
   ctx.fillStyle = 'rgba(35, 52, 72, 0.12)';
@@ -102,6 +123,7 @@ export function drawMassing(ctx, { camera, dpr, tone, flags, left, right, top, b
   );
 
   // Main architectural massing box (per-zone polygon when stepped/tapered, single rect otherwise)
+  /** @param {Paint.ZoneBox | (Paint.ScreenBox & {isTapered: false})} poly */
   const drawMassingPoly = (poly) => {
     ctx.save();
     if (poly.isTapered) {
@@ -140,6 +162,12 @@ export function drawMassing(ctx, { camera, dpr, tone, flags, left, right, top, b
   }
 }
 
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Paint.ZoneBox[]} boxes
+ * @param {number} dpr
+ * @param {{omitTopEdge?: boolean}} [options]
+ */
 export function strokeSteppedSilhouette(ctx, boxes, dpr, options = {}) {
   const segments = computeSteppedSilhouetteSegments(boxes, options);
   if (segments.length === 0) return;

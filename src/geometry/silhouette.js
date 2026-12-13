@@ -1,15 +1,19 @@
+// @ts-check
 /**
  * Pure helper: computes exterior perimeter line segments for stacked zone rectangles or trapezoids
  * (ordered bottom-to-top) so adjacent zones of equal or overlapping width never get
  * an unwanted compulsory horizontal divider line.
  */
+/** @param {Array<import('../types/render.js').ScreenBounds & Partial<import('../types/render.js').ScreenProfile>>} boxes */
 export function computeSteppedSilhouetteSegments(boxes, { omitTopEdge = false } = {}) {
+  /** @type {{x1: number, x2: number, y1: number, y2: number}[]} */
   const segments = [];
   const n = boxes.length;
   for (let i = 0; i < n; i++) {
     appendExteriorEdges(i);
   }
 
+  /** @param {number} i */
   function appendExteriorEdges(i) {
     const cur = boxes[i];
     const baseLeft = cur.baseLeft ?? cur.left;

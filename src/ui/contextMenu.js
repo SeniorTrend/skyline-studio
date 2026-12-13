@@ -1,9 +1,12 @@
+// @ts-check
 // Context-aware right-click context menu for canvas buildings, empty sky, and sidebar building items.
 
 import { renderIconSvg } from './icons.js';
 
+/** @param {HTMLElement} menuEl */
 export function createContextMenuController(menuEl) {
   let isOpen = false;
+  /** @type {Element | null} */
   let previouslyFocused = null;
 
   function close() {
@@ -11,12 +14,13 @@ export function createContextMenuController(menuEl) {
     isOpen = false;
     menuEl.hidden = true;
     menuEl.innerHTML = '';
-    if (previouslyFocused && previouslyFocused.isConnected && typeof previouslyFocused.focus === 'function') {
+    if (previouslyFocused && previouslyFocused.isConnected && previouslyFocused instanceof HTMLElement) {
       previouslyFocused.focus({ preventScroll: true });
     }
     previouslyFocused = null;
   }
 
+  /** @param {{clientX: number, clientY: number, header?: string, items: import('../types/studio.js').MenuItem[]}} options */
   function open({ clientX, clientY, header, items }) {
     previouslyFocused = document.activeElement;
     menuEl.innerHTML = '';
@@ -86,13 +90,15 @@ export function createContextMenuController(menuEl) {
     menuEl.style.top = `${y}px`;
 
     const firstEnabled = menuEl.querySelector('.ctx-item:not(:disabled)');
-    if (firstEnabled) firstEnabled.focus({ preventScroll: true });
+    if (firstEnabled instanceof HTMLElement) firstEnabled.focus({ preventScroll: true });
   }
 
   // Global dismissal & keyboard navigation
+  /** @param {PointerEvent} e */
   const onPointerDown = (e) => {
-    if (isOpen && !menuEl.contains(e.target)) close();
+    if (isOpen && e.target instanceof Node && !menuEl.contains(e.target)) close();
   };
+  /** @param {KeyboardEvent} e */
   const onKeyDown = (e) => {
     if (!isOpen) return;
     if (e.key === 'Escape') {
@@ -105,12 +111,13 @@ export function createContextMenuController(menuEl) {
       e.preventDefault();
       const buttons = [...menuEl.querySelectorAll('.ctx-item:not(:disabled)')];
       if (buttons.length === 0) return;
-      const idx = buttons.indexOf(document.activeElement);
+      const idx = buttons.findIndex(button => button === document.activeElement);
       const nextIdx =
         e.key === 'ArrowDown'
           ? (idx + 1 + buttons.length) % buttons.length
           : (idx - 1 + buttons.length) % buttons.length;
-      buttons[nextIdx].focus();
+      const next = buttons[nextIdx];
+      if (next instanceof HTMLElement) next.focus();
     }
   };
 

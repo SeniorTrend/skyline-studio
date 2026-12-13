@@ -100,7 +100,7 @@ export function parseSkylineImport(jsonText) {
   if (!validation.ok) {
     throw Object.assign(new Error(validation.message), { errorCode: validation.errorCode });
   }
-  return /** @type {Doc.ImportResult} */ (validation);
+  return validation;
 }
 
 /**

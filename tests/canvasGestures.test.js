@@ -123,6 +123,13 @@ test('canvas shortcuts yield to dialogs and already handled keys', t => {
   assert.deepEqual(selections, []);
   assert.deepEqual(zoomSteps, []);
   globalThis.window.closest = () => null;
+  // A Tab at the edge of a native modal can send keys to the document body.
+  globalThis.window.document = { querySelector: selector => selector === 'dialog:modal' };
+  keydown('Escape');
+  keydown('+');
+  assert.deepEqual(selections, []);
+  assert.deepEqual(zoomSteps, []);
+  globalThis.window.document = { querySelector: () => null };
   keydown('+');
   keydown('Escape');
   assert.deepEqual(selections, [null]);

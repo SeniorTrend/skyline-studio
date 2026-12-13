@@ -29,3 +29,6 @@ jobs:
 
       - name: Run ESLint + SonarJS
         run: npm run lint -- --max-warnings=0
+
+      - name: Check types
+        run: npm run typecheck

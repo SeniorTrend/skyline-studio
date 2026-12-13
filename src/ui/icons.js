@@ -1,7 +1,9 @@
+// @ts-check
 // Centralized Lucide-standard 24x24 SVG icon registry (ISC License — https://lucide.dev).
 // Single source of truth for Classic Studio UI, Pro Ribbon UI, and right-click context menus.
 // Pure string renderer (Node-testable) + DOM element helper & declarative [data-icon] hydrator.
 
+/** @type {Readonly<Record<string, string>>} */
 export const LUCIDE_ICONS = Object.freeze({
   scissors:
     '<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>',
@@ -119,6 +121,8 @@ export const LUCIDE_ICONS = Object.freeze({
 
 /**
  * Pure SVG string builder (DOM-free and unit-testable in Node).
+ * @param {string} name
+ * @param {{size?: number, strokeWidth?: number, className?: string}} [options]
  */
 export function renderIconSvg(name, { size = 14, strokeWidth = 1.9, className = 'ui-icon' } = {}) {
   const body = LUCIDE_ICONS[name];
@@ -127,13 +131,15 @@ export function renderIconSvg(name, { size = 14, strokeWidth = 1.9, className = 
 }
 
 /**
+ * @param {ParentNode} [root]
  * Hydrates declarative `<span data-icon="scissors" data-icon-size="14"></span>` placeholders.
  */
 export function hydrateIcons(root = document) {
   if (!root?.querySelectorAll) return 0;
   let count = 0;
-  for (const el of root.querySelectorAll('[data-icon]')) {
-    const name = el.dataset.icon;
+  const placeholders = /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('[data-icon]'));
+  for (const el of placeholders) {
+    const name = el.dataset.icon ?? '';
     const size = Number(el.dataset.iconSize) || 14;
     const strokeWidth = Number(el.dataset.iconStroke) || (size >= 18 ? 1.8 : 2);
     const svg = renderIconSvg(name, { size, strokeWidth });

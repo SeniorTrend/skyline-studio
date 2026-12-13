@@ -8,6 +8,27 @@ import { createSkylineCommands } from '../src/app/skylineCommands.js';
 import { createMockStorage } from './helpers/mockStorage.js';
 
 describe('headless skylineCommands', () => {
+  test('lock changes take effect even after an action was requested', () => {
+    const store = createBuildingStore([{ key: 'tower', name: 'Keep me', height: 175 }]);
+    const commands = createSkylineCommands({ store });
+    store.update('tower', { locked: true });
+    assert.equal(commands.getSelectionAvailability('tower').canEdit, false);
+    assert.equal(commands.getSelectionAvailability('tower').canCopy, true);
+    assert.equal(commands.getSelectionAvailability('missing').canCopy, false);
+    assert.ok(commands.copyBuilding('tower').ok);
+    assert.equal(commands.cutBuilding('tower').ok, false);
+    assert.equal(commands.getClipboard().mode, 'copy');
+    assert.equal(commands.removeBuilding('tower').ok, false);
+    assert.equal(commands.rerollBuildingName('tower'), null);
+    assert.equal(commands.addInheritedZone('tower', 'mechanical'), null);
+    assert.equal(store.getByKey('tower').name, 'Keep me');
+    store.update('tower', { locked: false, hasCustomName: true });
+    assert.equal(commands.getSelectionAvailability('tower').canEdit, true);
+    const renamed = commands.rerollBuildingName('tower', createSeededRng('reroll'));
+    assert.equal(renamed.hasCustomName, false);
+    assert.equal(renamed.userEdited, true);
+  });
+
   test('Paste availability follows the whole savefile and clipboard as buildings change', () => {
     const tower = { key: 'one', name: 'First Tower', x: 0, width: 50, height: 100 };
     const store = createBuildingStore([tower]);

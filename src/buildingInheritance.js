@@ -127,7 +127,7 @@ export function resolveInheritedZoneWidthAndAlign({
 /**
  * @param {Domain.Building | null} building
  * @param {Domain.AddedKind} kind
- * @param {Domain.ZoneTemplate | undefined} source
+ * @param {Domain.ZoneTemplate | null | undefined} source
  * @param {Domain.ZoneTemplate | null} local
  * @param {boolean} enabled
  * @returns {Partial<Domain.ZoneProfile> | null | undefined}

@@ -1,3 +1,4 @@
+// @ts-check
 // Centralized application constants, geometric limits, camera limits, and randomization defaults.
 
 export const APP_VERSION = '0.8.1';

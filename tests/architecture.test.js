@@ -1,12 +1,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { graph } from './helpers/moduleGraph.js';
 import { matchesGlob } from 'node:path';
 import { domainModules } from './helpers/domainModules.js';
-
-const graph = JSON.parse(execFileSync(process.execPath, [
-  '--experimental-vm-modules', '--disable-warning=ExperimentalWarning', 'tests/helpers/moduleGraph.js',
-], { cwd: new URL('../', import.meta.url), encoding: 'utf8' }));
 
 function walk(edges, roots, check = () => {}) {
   const complete = new Set();
@@ -27,6 +23,12 @@ describe('Application architecture', () => {
   test('static imports and re-exports are acyclic', () => {
     assert.ok(files.includes('src/app.js'));
     walk(graph, files);
+  });
+
+  test('read-only viewing is independent of editing and browser persistence', () => {
+    walk(graph, ['src/render/scene.js', 'src/interaction/cameraNavigation.js', 'src/storage/document.js'], (file, path) => {
+      assert.doesNotMatch(file, /^src\/(?:ui\/|history\/|app\/|render\/(?:handles|overlays)\.js|(?:app|interaction|renderer|storage|uiPrefs)\.js$)/, path);
+    });
   });
 
   test('domain modules cannot reach UI or rendering code, even through a facade', () => {

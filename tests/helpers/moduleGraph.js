@@ -1,16 +1,17 @@
-// Run with --experimental-vm-modules so Node parses imports and re-exports
-// without executing browser modules or requiring npm packages for npm test.
 import { globSync, readFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
-import { SourceTextModule } from 'node:vm';
+import { runtimeRequests } from './moduleRequests.js';
 
-const graph = {};
-for (const file of globSync('src/**/*.js')) {
-  // eslint-disable-next-line sonarjs/code-eval -- Read static imports only. No module is linked or evaluated.
-  const module = new SourceTextModule(readFileSync(file, 'utf8'), { identifier: file });
-  const requests = module.moduleRequests?.map(request => request.specifier) ?? module.dependencySpecifiers;
-  graph[file.split(sep).join('/')] = requests
+const files = new Set(globSync('src/**/*.{js,ts}').map(file => file.split(sep).join('/')));
+export const graph = {};
+
+for (const file of files) {
+  graph[file] = runtimeRequests(file, readFileSync(file, 'utf8'))
     .filter(specifier => specifier.startsWith('.'))
-    .map(specifier => join(dirname(file), specifier).split(sep).join('/'));
+    .map(specifier => {
+      const path = join(dirname(file), specifier).split(sep).join('/');
+      // Only TS importers may refer to a future emitted .js counterpart.
+      if (file.endsWith('.ts') && !files.has(path)) return path.replace(/\.js$/, '.ts');
+      return path;
+    });
 }
-process.stdout.write(JSON.stringify(graph));

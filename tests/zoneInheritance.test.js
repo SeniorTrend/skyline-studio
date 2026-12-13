@@ -18,16 +18,43 @@ function setup(width, zones) {
 }
 
 describe('Inheritance by zone kind', () => {
-  test('alternating flared occupied and vertical mechanical zones keep their own settings', () => {
+  test('mechanical zones continue the occupied flare even after a vertical mechanical zone', () => {
     const { store, add } = setup(64, [lobby, occupied, mechanical]);
     for (let cycle = 0; cycle < 3; cycle++) {
       const tier = add('occupied');
       assert.deepEqual([tier.width, tier.taperLeftDeg, tier.taperRightDeg, tier.followBelow], [54.3, -3, -3, false]);
       const belt = add('mechanical');
-      assert.deepEqual([belt.taperLeftDeg, belt.taperRightDeg, belt.followBelow], [0, 0, true]);
+      assert.deepEqual([belt.taperLeftDeg, belt.taperRightDeg, belt.followBelow], [-3, -3, true]);
       const [below, above] = store.getByKey('tower').zoneGeometries.slice(-2);
+      assert.ok(above.topWidth > above.width);
       assert.deepEqual([above.baseLeft, above.baseRight], [below.topLeft, below.topRight]);
     }
+  });
+
+  test('first mechanical band joins the actual top and copies both angles unless disabled', () => {
+    for (const inheritTapering of [true, false]) {
+      const { store, uiPrefs, add } = setup(100, [lobby, { ...occupied, taperRightDeg: 5 }]);
+      uiPrefs.update({ defaults: { inheritTapering } });
+      const band = add('mechanical');
+      assert.deepEqual([band.taperLeftDeg, band.taperRightDeg], inheritTapering ? [-3, 5] : [0, 0]);
+      if (inheritTapering) {
+        const [below, above] = store.getByKey('tower').zoneGeometries.slice(-2);
+        assert.deepEqual([above.baseLeft, above.baseRight], [below.topLeft, below.topRight]);
+        assert.ok(above.topLeft < above.baseLeft && above.topRight < above.baseRight);
+      }
+    }
+  });
+
+  test('mechanical bands copy solved angles without extending a target-width Taper Set', () => {
+    const { store, add } = setup(100, [lobby, occupied]);
+    store.addTaperGroup('tower', { name: 'Slope', mode: 'targetTopWidth', targetTopWidth: 45 });
+    const building = store.getByKey('tower');
+    store.updateZone('tower', building.zones[1].key, { taperGroupKey: building.taperGroups[0].key });
+    const below = store.getByKey('tower').zoneGeometries.at(-1);
+    const band = add('mechanical');
+    assert.equal(band.taperGroupKey, null);
+    assert.ok(below.taperLeftDeg > 0);
+    assert.deepEqual([band.taperLeftDeg, band.taperRightDeg], [below.taperLeftDeg, below.taperRightDeg]);
   });
 
   test('floor settings, setbacks and asymmetric taper can be inherited independently', () => {

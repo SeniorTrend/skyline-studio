@@ -2,7 +2,7 @@
 
 Design a city skyline in elevation, one floor at a time. Skyline Studio is a browser-based 2D editor for comparing tower heights, shaping façades, and seeing how a building fits among its neighbours. At **1× zoom, one metre equals one CSS pixel**.
 
-**[Open Classic Studio](https://skyline-studio.pages.dev/)** · [Try the experimental Ribbon interface](https://skyline-studio.pages.dev/ribbon.html) · [Changelog](CHANGELOG.md)
+**[Open Classic Studio](https://skyline-studio.pages.dev/)** · [Try the experimental Ribbon interface](https://skyline-studio.pages.dev/ribbon.html) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
 ![Classic Studio with 22 Bishopsgate selected in blue, a skyline elevation in the centre, and its floor zones open on the right](docs/skyline-studio.png)
 
@@ -27,10 +27,10 @@ To keep a drawing of the taller tower, choose **Files → Export → Export Buil
 
 In **General Settings → Zone Defaults**, choose whether new zones inherit floor settings, setbacks, and tapering independently. Changes apply to newly added zones. Occupied and mechanical zones remember their own settings, starting with the last one edited or added on this building.
 
-- **Alternating tiers.** Give an occupied zone a −3° taper on both sides, then add a vertical mechanical zone with **Follow Below** enabled. With setback and taper inheritance on, adding another occupied zone repeats the flare. The next mechanical zone stays vertical and starts at the flared top edges.
+- **Alternating tiers.** Give an occupied zone a −3° taper on both sides, then add a mechanical zone with taper inheritance on. The first mechanical zone joins the flared top and continues both −3° slopes. Set both angles to 0° for a vertical band.
 - **Reverse steps.** On a 100 m site, try a 60 m lobby at 100% alignment, a 60 m occupied zone at 75%, then an 80 m mechanical zone at 0%. Leave **Follow Below** off for these offsets. Enable **Allow inherited overhangs** to repeat those positions as you alternate the two zone kinds. Site and bearing limits still apply.
 
-**Follow Below** joins a zone to the top edges directly underneath it. **Inherit taper angles** copies the angles and Follow Below setting from the same zone kind. Taper Sets and absolute widths stay within their building.
+**Follow Below** joins a zone to the top edges directly underneath it. **Inherit taper angles** uses the previous occupied settings for occupied zones. Mechanical zones copy the current angles directly underneath, including angles calculated by a Taper Set, and reuse the previous mechanical **Follow Below** setting when available. Taper Sets and absolute widths stay within their building.
 
 ## Save and export
 

@@ -319,6 +319,21 @@ export function resolveInheritedZoneWidthAndAlign({
   return { width, offsetRatio, capped, capWidth };
 }
 
+function resolveInheritedTaper(building, kind, source, local, enabled) {
+  if (!enabled) return null;
+  const below = building?.zoneGeometries?.at(-1) ?? building?.zones?.at(-1);
+  if (kind === 'mechanical' && below) {
+    // Copy solved angles without extending a Taper Set and changing its target slope.
+    const sloped = Boolean(below.taperLeftDeg || below.taperRightDeg);
+    return {
+      taperLeftDeg: below.taperLeftDeg,
+      taperRightDeg: below.taperRightDeg,
+      followBelow: local?.followBelow ?? sloped,
+    };
+  }
+  return source;
+}
+
 /**
  * Resolves inherited zone properties for a new zone of `kind` ('occupied' | 'mechanical').
  * Priority:
@@ -341,8 +356,8 @@ export function resolveInheritedZoneSpec({
   const local = lastZoneByBuilding?.[building?.key]?.[kind] ?? extractZoneTemplate(previous);
   const source = local ?? lastZoneGlobal?.[kind];
   const template = defaults?.inheritLastZone === false ? null : source;
-  const taper = defaults?.inheritTapering === false ? null : source;
-  const group = building?.taperGroups?.find(item => item.key === local?.taperGroupKey);
+  const taper = resolveInheritedTaper(building, kind, source, local, defaults?.inheritTapering !== false);
+  const group = building?.taperGroups?.find(item => item.key === taper?.taperGroupKey && item.key === local?.taperGroupKey);
   const widthInfo = building
     ? resolveInheritedZoneWidthAndAlign({
         building,

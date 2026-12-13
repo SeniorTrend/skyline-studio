@@ -2,6 +2,7 @@
 // When on 'all', supports BOTH 'tree' (collapsible Foreground/Background subtrees)
 // and 'divided' (unified list separated by clean Foreground/Background dividers).
 
+import { createKeyedList, setText } from './keyedList.js';
 import { LIMITS } from '../constants.js';
 import { getTone } from '../palettes.js';
 import { renderIconSvg } from './icons.js';
@@ -82,141 +83,166 @@ export function createBuildingListController({
 
   btnClearAll.addEventListener('click', () => onRequestClearAll());
 
-  function buildBuildingRow(b, selectedBuildingKey, showLayerTag = false) {
-    const li = document.createElement('li');
-    li.className = `roster-row${b.hidden ? ' is-hidden-building' : ''}${b.locked ? ' is-locked-building' : ''}`;
+  function buildBuildingRow(key) {
+    const element = document.createElement('li');
+    element.className = 'roster-row';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'roster-item-btn';
 
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'roster-item-btn';
-    btn.setAttribute('aria-current', String(b.key === selectedBuildingKey));
-
-    const tone = getTone(b.tone);
     const dot = document.createElement('span');
     dot.className = 'roster-dot';
-    dot.style.backgroundColor = tone.fill;
-
     const name = document.createElement('span');
     name.className = 'roster-name';
-    name.textContent = b.name;
-
     const meta = document.createElement('span');
     meta.className = 'roster-meta';
-    const layerTag = showLayerTag && b.layer === 'background' ? 'Background · ' : '';
-    const zoneWord = b.zones.length === 1 ? 'zone' : 'zones';
-    const mechTag = b.hasMechanical ? ' · Mechanical' : '';
-    meta.textContent = `${layerTag}${Math.round(b.height)} m · ${b.zones.length} ${zoneWord}${mechTag}`;
-    btn.setAttribute(
-      'aria-label',
-      `${b.name}, ${b.layer} layer, ${Math.round(b.height)} meters tall, ${b.zones.length} ${zoneWord}${b.hasMechanical ? ', includes mechanical floors' : ''}${b.hidden ? ', hidden' : ''}${b.locked ? ', locked' : ''}`
-    );
-
-    btn.append(dot, name, meta);
-    btn.addEventListener('click', () => onSelect(b.key));
-    btn.addEventListener('contextmenu', (e) => {
-      if (typeof onContextMenu === 'function') {
-        e.preventDefault();
-        onContextMenu(b, e);
-      }
-    });
-
-    const hideBtn = document.createElement('button');
-    hideBtn.type = 'button';
-    hideBtn.className = `roster-flag-btn${b.hidden ? ' is-active' : ''}`;
-    hideBtn.innerHTML = renderIconSvg(b.hidden ? 'eye-off' : 'eye', { size: 13 });
-    hideBtn.setAttribute('aria-pressed', String(Boolean(b.hidden)));
-    hideBtn.setAttribute('aria-label', b.hidden ? `Show ${b.name}` : `Hide ${b.name}`);
-    hideBtn.title = b.hidden ? `Show ${b.name}` : `Hide ${b.name}`;
-    hideBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      onToggleHidden?.(b.key);
-    });
-
-    const lockBtn = document.createElement('button');
-    lockBtn.type = 'button';
-    lockBtn.className = `roster-flag-btn${b.locked ? ' is-active' : ''}`;
-    lockBtn.innerHTML = renderIconSvg(b.locked ? 'lock' : 'unlock', { size: 13 });
-    lockBtn.setAttribute('aria-pressed', String(Boolean(b.locked)));
-    lockBtn.setAttribute('aria-label', b.locked ? `Unlock ${b.name}` : `Lock ${b.name}`);
-    lockBtn.title = b.locked ? `Unlock ${b.name}` : `Lock ${b.name}`;
-    lockBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      onToggleLocked?.(b.key);
-    });
-
-    const delBtn = document.createElement('button');
-    delBtn.type = 'button';
-    delBtn.className = 'roster-delete-btn';
-    delBtn.innerHTML = renderIconSvg('x', { size: 13 });
-    delBtn.disabled = Boolean(b.locked);
-    delBtn.setAttribute('aria-label', b.locked ? `${b.name} is locked` : `Delete ${b.name}`);
-    delBtn.title = b.locked ? `Unlock ${b.name} before deleting` : `Delete ${b.name}`;
-    delBtn.addEventListener('click', () => {
-      if (!b.locked) onDelete(b.key);
-    });
-
-    li.append(btn, hideBtn, lockBtn, delBtn);
-    return li;
-  }
-
-  function renderSubtreeGroup(layerKey, title, items, selectedBuildingKey) {
-    const details = document.createElement('details');
-    details.className = 'layer-subtree';
-    details.open = subtreeOpen[layerKey];
-    details.addEventListener('toggle', () => {
-      subtreeOpen[layerKey] = details.open;
-      onPrefsChange?.({ subtreeOpen: { ...subtreeOpen } });
-    });
-
-    const summary = document.createElement('summary');
-    summary.className = 'layer-subtree-summary';
-    const label = document.createElement('span');
-    label.textContent = title;
+    const height = document.createElement('span');
     const count = document.createElement('span');
-    count.className = 'layer-group-count';
-    count.textContent = String(items.length);
-    summary.append(label, count);
-    details.appendChild(summary);
+    count.className = 'roster-zones';
+    const mechanical = document.createElement('span');
+    mechanical.className = 'roster-mechanical';
+    mechanical.textContent = ' · Mechanical';
+    meta.append(height, count, mechanical);
+    button.append(dot, name, meta);
 
-    const ul = document.createElement('ul');
-    ul.className = 'building-list subtree-list';
-    ul.setAttribute('role', 'list');
-    if (items.length === 0) {
-      const emptyLi = document.createElement('li');
-      emptyLi.className = 'subtree-empty';
-      emptyLi.textContent = `No ${title.toLowerCase()} buildings`;
-      ul.appendChild(emptyLi);
-    } else {
-      for (const b of items) {
-        ul.appendChild(buildBuildingRow(b, selectedBuildingKey, false));
-      }
+    let current;
+    button.addEventListener('click', () => onSelect(key));
+    button.addEventListener('contextmenu', event => {
+      if (!onContextMenu) return;
+      event.preventDefault();
+      onContextMenu(current, event);
+    });
+
+    const visibility = flagButton(() => onToggleHidden?.(key));
+    const lock = flagButton(() => onToggleLocked?.(key));
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'roster-delete-btn';
+    remove.innerHTML = renderIconSvg('x', { size: 13 });
+    remove.addEventListener('click', () => {
+      if (!current.locked) onDelete(key);
+    });
+    element.append(button, visibility, lock, remove);
+
+    let previous = [];
+    function update(building, _index, selectedKey) {
+      current = building;
+      const values = [building.name, building.height, building.tone, building.layer, building.hidden,
+        building.locked, building.hasMechanical, building.zones.length, key === selectedKey];
+      if (values.every((value, index) => value === previous[index])) return;
+      previous = values;
+      const zones = building.zones.length;
+      const zoneText = `${zones} ${zones === 1 ? 'zone' : 'zones'}`;
+      const meters = Math.round(building.height);
+      element.classList.toggle('is-hidden-building', Boolean(building.hidden));
+      element.classList.toggle('is-locked-building', Boolean(building.locked));
+      button.setAttribute('aria-current', String(key === selectedKey));
+      dot.style.backgroundColor = getTone(building.tone).fill;
+      setText(name, building.name);
+      setText(height, `${meters} m`);
+      setText(count, ` · ${zoneText}`);
+      mechanical.hidden = !building.hasMechanical;
+      button.setAttribute('aria-label', [
+        building.name, building.layer + ' layer', meters + ' meters tall', zoneText,
+        building.hasMechanical && 'includes mechanical floors',
+        building.hidden && 'hidden', building.locked && 'locked',
+      ].filter(Boolean).join(', '));
+
+      updateFlag(visibility, building.hidden, building.hidden ? 'eye-off' : 'eye',
+        building.hidden ? `Show ${building.name}` : `Hide ${building.name}`);
+      updateFlag(lock, building.locked, building.locked ? 'lock' : 'unlock',
+        building.locked ? `Unlock ${building.name}` : `Lock ${building.name}`);
+      remove.disabled = Boolean(building.locked);
+      remove.setAttribute('aria-label', building.locked ? `${building.name} is locked` : `Delete ${building.name}`);
+      remove.dataset.tipDesc = building.locked ? `Unlock ${building.name} before deleting` : `Delete ${building.name}`;
     }
-    details.appendChild(ul);
-    return details;
+
+    return { element, update };
   }
 
-  function renderDividedGroup(title, items, selectedBuildingKey) {
-    const frag = document.createDocumentFragment();
-    const divider = document.createElement('div');
-    divider.className = 'layer-divider';
-    divider.innerHTML = `<span>${title} (${items.length})</span>`;
-    frag.appendChild(divider);
+  function flagButton(action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'roster-flag-btn';
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      action();
+    });
+    return button;
+  }
 
-    const ul = document.createElement('ul');
-    ul.className = 'building-list';
-    ul.setAttribute('role', 'list');
-    if (items.length === 0) {
-      const emptyLi = document.createElement('li');
-      emptyLi.className = 'subtree-empty';
-      emptyLi.textContent = `No ${title.toLowerCase()} buildings`;
-      ul.appendChild(emptyLi);
+  function updateFlag(button, active, icon, label) {
+    const pressed = String(Boolean(active));
+    if (button.getAttribute('aria-pressed') !== pressed) {
+      button.classList.toggle('is-active', Boolean(active));
+      button.innerHTML = renderIconSvg(icon, { size: 13 });
+      button.setAttribute('aria-pressed', pressed);
+    }
+    button.setAttribute('aria-label', label);
+    button.dataset.tipDesc = label;
+  }
+
+  function mountGroup(layerKey, title) {
+    const list = document.createElement('ul');
+    list.className = 'building-list';
+    list.setAttribute('role', 'list');
+    const renderRows = createKeyedList(list, buildBuildingRow);
+    const count = document.createElement('span');
+    const empty = document.createElement('li');
+    empty.className = 'subtree-empty';
+    empty.textContent = `No ${title.toLowerCase()} buildings`;
+    const details = document.createElement('details');
+
+    if (layerFilter !== 'all') {
+      listContainerEl.appendChild(list);
+    } else if (allViewMode === 'tree') {
+      details.className = 'layer-subtree';
+      details.addEventListener('toggle', () => {
+        if (!details.isConnected || subtreeOpen[layerKey] === details.open) return;
+        subtreeOpen[layerKey] = details.open;
+        onPrefsChange?.({ subtreeOpen: { ...subtreeOpen } });
+      });
+      const summary = document.createElement('summary');
+      summary.className = 'layer-subtree-summary';
+      const label = document.createElement('span');
+      label.textContent = title;
+      count.className = 'layer-group-count';
+      summary.append(label, count);
+      list.classList.add('subtree-list');
+      details.append(summary, list);
+      listContainerEl.appendChild(details);
     } else {
-      for (const b of items) {
-        ul.appendChild(buildBuildingRow(b, selectedBuildingKey, false));
+      const divider = document.createElement('div');
+      divider.className = 'layer-divider';
+      divider.appendChild(count);
+      listContainerEl.append(divider, list);
+    }
+
+    return function update(items, selectedKey) {
+      if (details.open !== subtreeOpen[layerKey]) details.open = subtreeOpen[layerKey];
+      setText(count, allViewMode === 'tree' ? String(items.length) : `${title} (${items.length})`);
+      if (items.length) empty.remove();
+      renderRows(items, selectedKey);
+      if (!items.length && !empty.parentElement) list.appendChild(empty);
+    };
+  }
+
+  let layout = '';
+  const groups = new Map();
+
+  function renderGroups(sorted, selectedKey) {
+    const nextLayout = layerFilter === 'all' ? allViewMode : layerFilter;
+    if (layout !== nextLayout) {
+      layout = nextLayout;
+      groups.clear();
+      listContainerEl.replaceChildren();
+      for (const [key, title] of [['foreground', 'Foreground'], ['background', 'Background']]) {
+        if (layerFilter === 'all' || layerFilter === key) groups.set(key, mountGroup(key, title));
       }
     }
-    frag.appendChild(ul);
-    return frag;
+    for (const [key, update] of groups) {
+      update(sorted.filter(building => building.layer === key), selectedKey);
+    }
   }
 
   function render(buildings, selectedBuildingKey) {
@@ -232,53 +258,17 @@ export function createBuildingListController({
       : `${buildings.length}/${LIMITS.MAX_BUILDINGS_PER_SAVE}`;
     btnClearAll.disabled = buildings.length === 0;
     allModeRowEl.hidden = layerFilter !== 'all';
-    listContainerEl.innerHTML = '';
-
-    if (buildings.length === 0) {
-      emptyEl.textContent = 'No buildings on the canvas. Click + Add or double-click the sky.';
-      emptyEl.hidden = false;
-      return;
+    const visible = layerFilter === 'all' ? matching : matching.filter(b => b.layer === layerFilter);
+    emptyEl.hidden = visible.length > 0;
+    listContainerEl.hidden = !visible.length;
+    renderGroups([...visible].sort((a, b) => a.x - b.x), selectedBuildingKey);
+    if (!visible.length) {
+      const layer = matching.length ? layerFilter + ' ' : '';
+      let message = `No ${layer}buildings.`;
+      if (!buildings.length) message = 'No buildings on the canvas. Click + Add or double-click the sky.';
+      else if (searchQuery) message = `No ${layer}buildings matching "${searchInputEl?.value.trim() || searchQuery}".`;
+      emptyEl.textContent = message;
     }
-
-    if (matching.length === 0) {
-      emptyEl.textContent = `No buildings matching "${searchInputEl?.value.trim() || searchQuery}".`;
-      emptyEl.hidden = false;
-      return;
-    }
-
-    const sortedAll = [...matching].sort((a, b) => a.x - b.x);
-
-    if (layerFilter === 'all') {
-      emptyEl.hidden = true;
-      const fg = sortedAll.filter((b) => b.layer === 'foreground');
-      const bg = sortedAll.filter((b) => b.layer === 'background');
-
-      if (allViewMode === 'tree') {
-        listContainerEl.appendChild(renderSubtreeGroup('foreground', 'Foreground', fg, selectedBuildingKey));
-        listContainerEl.appendChild(renderSubtreeGroup('background', 'Background', bg, selectedBuildingKey));
-      } else {
-        listContainerEl.appendChild(renderDividedGroup('Foreground', fg, selectedBuildingKey));
-        listContainerEl.appendChild(renderDividedGroup('Background', bg, selectedBuildingKey));
-      }
-      return;
-    }
-
-    const filtered = sortedAll.filter((b) => b.layer === layerFilter);
-    if (filtered.length === 0) {
-      emptyEl.textContent = searchQuery
-        ? `No ${layerFilter} buildings matching "${searchInputEl?.value.trim() || searchQuery}".`
-        : `No ${layerFilter} buildings.`;
-      emptyEl.hidden = false;
-      return;
-    }
-    emptyEl.hidden = true;
-    const ul = document.createElement('ul');
-    ul.className = 'building-list';
-    ul.setAttribute('role', 'list');
-    for (const b of filtered) {
-      ul.appendChild(buildBuildingRow(b, selectedBuildingKey, false));
-    }
-    listContainerEl.appendChild(ul);
   }
 
   function applyPrefs(nextPrefs) {

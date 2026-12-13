@@ -1,5 +1,6 @@
 // Inline Savefiles, Batch Operations, Manual Sorting, Strict Import, and Export Submenu controller.
 
+import { createKeyedList, setText } from './keyedList.js';
 import { LIMITS } from '../constants.js';
 import { renderIconSvg } from './icons.js';
 import {
@@ -10,17 +11,6 @@ import {
   slugifyFilename,
   validateImportText,
 } from '../storage.js';
-
-function triggerDownload(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 export function createFilesPanelController({
   inputSaveName,
@@ -49,6 +39,38 @@ export function createFilesPanelController({
 }) {
   const selectedKeys = new Set();
   let lastWorkspace = null;
+  const listeners = new AbortController();
+  const downloads = new Map();
+  const renderRows = createKeyedList(savesListEl, createSaveRow);
+
+  function listen(target, type, handler) {
+    target?.addEventListener(type, handler, { signal: listeners.signal });
+  }
+
+  function triggerDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    downloads.set(url, setTimeout(() => {
+      downloads.delete(url);
+      URL.revokeObjectURL(url);
+    }, 1000));
+  }
+
+  function destroy() {
+    listeners.abort();
+    for (const [url, timer] of downloads) {
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+    }
+    downloads.clear();
+    renderRows([]);
+    closeExportMenu();
+  }
 
   function closeExportMenu() {
     if (exportSubmenuEl) exportSubmenuEl.hidden = true;
@@ -77,12 +99,12 @@ export function createFilesPanelController({
     }
   }
 
-  btnRenameSave?.addEventListener('click', () => {
+  listen(btnRenameSave, 'click', () => {
     const next = inputSaveName.value.trim();
     if (next) callbacks.onRenameActive(next);
   });
 
-  inputSaveName?.addEventListener('keydown', (e) => {
+  listen(inputSaveName, 'keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       const next = inputSaveName.value.trim();
@@ -90,12 +112,12 @@ export function createFilesPanelController({
     }
   });
 
-  btnSaveNow?.addEventListener('click', () => callbacks.onSaveNow());
-  inputAutosave?.addEventListener('change', () => callbacks.onToggleAutosave(inputAutosave.checked));
-  btnNewBlank?.addEventListener('click', () => callbacks.onCreateBlank());
-  btnCloneSave?.addEventListener('click', () => callbacks.onCloneCurrent());
+  listen(btnSaveNow, 'click', () => callbacks.onSaveNow());
+  listen(inputAutosave, 'change', () => callbacks.onToggleAutosave(inputAutosave.checked));
+  listen(btnNewBlank, 'click', () => callbacks.onCreateBlank());
+  listen(btnCloneSave, 'click', () => callbacks.onCloneCurrent());
 
-  btnExportMenuToggle?.addEventListener('click', (e) => {
+  listen(btnExportMenuToggle, 'click', (e) => {
     e.stopPropagation();
     if (!exportSubmenuEl) return;
     const willOpen = exportSubmenuEl.hidden;
@@ -103,7 +125,7 @@ export function createFilesPanelController({
     btnExportMenuToggle.setAttribute('aria-expanded', String(willOpen));
   });
 
-  document.addEventListener('click', (e) => {
+  listen(document, 'click', (e) => {
     if (!exportSubmenuEl || exportSubmenuEl.hidden) return;
     if (!exportSubmenuEl.contains(e.target) && e.target !== btnExportMenuToggle) {
       closeExportMenu();
@@ -120,7 +142,7 @@ export function createFilesPanelController({
     );
     callbacks.onAnnounce(`Exported ${save.name} as JSON.`);
   }
-  btnExportJson?.addEventListener('click', exportJson);
+  listen(btnExportJson, 'click', exportJson);
 
   function exportXml() {
     closeExportMenu();
@@ -132,7 +154,7 @@ export function createFilesPanelController({
     );
     callbacks.onAnnounce(`Exported ${save.name} as XML.`);
   }
-  btnExportXml?.addEventListener('click', exportXml);
+  listen(btnExportXml, 'click', exportXml);
 
   function exportZip() {
     closeExportMenu();
@@ -141,7 +163,7 @@ export function createFilesPanelController({
     triggerDownload(new Blob([zipBytes], { type: 'application/zip' }), 'skyline-workspace.zip');
     callbacks.onAnnounce(`Exported workspace ZIP with ${ws.saves.length} savefiles.`);
   }
-  btnExportZip?.addEventListener('click', exportZip);
+  listen(btnExportZip, 'click', exportZip);
 
   function doExportSelectedZip() {
     closeExportMenu();
@@ -156,10 +178,10 @@ export function createFilesPanelController({
     callbacks.onAnnounce(`Exported ${keys.length} selected savefiles to ZIP.`);
   }
 
-  btnExportSelectedZip?.addEventListener('click', doExportSelectedZip);
-  btnBatchExportZip?.addEventListener('click', doExportSelectedZip);
+  listen(btnExportSelectedZip, 'click', doExportSelectedZip);
+  listen(btnBatchExportZip, 'click', doExportSelectedZip);
 
-  btnSelectAllSaves?.addEventListener('click', () => {
+  listen(btnSelectAllSaves, 'click', () => {
     if (!lastWorkspace) return;
     if (selectedKeys.size === lastWorkspace.saves.length) {
       selectedKeys.clear();
@@ -169,7 +191,7 @@ export function createFilesPanelController({
     render(lastWorkspace);
   });
 
-  btnBatchDeleteSaves?.addEventListener('click', () => {
+  listen(btnBatchDeleteSaves, 'click', () => {
     if (selectedKeys.size === 0) return;
     const keys = Array.from(selectedKeys);
     selectedKeys.clear();
@@ -181,13 +203,14 @@ export function createFilesPanelController({
     inputImportFile.value = '';
     inputImportFile.click();
   }
-  btnImportJson?.addEventListener('click', importJson);
+  listen(btnImportJson, 'click', importJson);
 
-  inputImportFile?.addEventListener('change', async () => {
+  listen(inputImportFile, 'change', async () => {
     const file = inputImportFile.files?.[0];
     if (!file) return;
     try {
       const text = await file.text();
+      if (listeners.signal.aborted) return;
       const validation = validateImportText(text);
       if (!validation.ok) {
         showImportDiagnostic(validation.message, true);
@@ -197,6 +220,7 @@ export function createFilesPanelController({
       showImportDiagnostic('');
       callbacks.onImportJson(text);
     } catch (err) {
+      if (listeners.signal.aborted) return;
       const msg = err?.message || 'Import failed: invalid or unreadable file.';
       showImportDiagnostic(msg, true);
       callbacks.onAnnounce(msg);
@@ -215,92 +239,91 @@ export function createFilesPanelController({
 
     syncBatchUi(workspace);
 
-    savesListEl.innerHTML = '';
-    const total = workspace.saves.length;
-    workspace.saves.forEach((save, idx) => {
-      const isActive = save.key === workspace.activeSaveKey;
-      const li = document.createElement('li');
-      li.className = 'save-row';
-      li.dataset.saveId = save.key;
+    renderRows(workspace.saves, workspace);
+  }
 
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.className = 'save-select-cb';
-      cb.checked = selectedKeys.has(save.key);
-      cb.setAttribute('aria-label', `Select savefile ${save.name}`);
-      cb.addEventListener('change', () => {
-        if (cb.checked) selectedKeys.add(save.key);
-        else selectedKeys.delete(save.key);
-        syncBatchUi(workspace);
-      });
-
-      const selectBtn = document.createElement('button');
-      selectBtn.type = 'button';
-      selectBtn.className = 'save-item-btn';
-      selectBtn.setAttribute('aria-current', String(isActive));
-
-      const indicator = document.createElement('span');
-      indicator.className = `save-dot${isActive ? ' is-active' : ''}`;
-      indicator.setAttribute('aria-hidden', 'true');
-
-      const titleSpan = document.createElement('span');
-      titleSpan.className = 'save-item-name';
-      titleSpan.textContent = save.name;
-
-      const metaSpan = document.createElement('span');
-      metaSpan.className = 'save-item-meta';
-      metaSpan.textContent = `${save.buildings.length}/${LIMITS.MAX_BUILDINGS_PER_SAVE}`;
-
-      selectBtn.append(indicator, titleSpan);
-      if (isActive) {
-        const badge = document.createElement('span');
-        badge.className = 'badge badge-active-save';
-        badge.textContent = 'Active';
-        selectBtn.append(badge);
-      }
-      selectBtn.append(metaSpan);
-
-      selectBtn.addEventListener('click', () => {
-        if (!isActive) callbacks.onSwitchSave(save.key);
-      });
-
-      const sortWrap = document.createElement('div');
-      sortWrap.className = 'save-sort-controls';
-
-      const upBtn = document.createElement('button');
-      upBtn.type = 'button';
-      upBtn.className = 'save-mini-btn';
-      upBtn.innerHTML = renderIconSvg('arrow-up', { size: 12 });
-      upBtn.disabled = idx === 0;
-      upBtn.setAttribute('aria-label', `Move ${save.name} up`);
-      upBtn.addEventListener('click', () => callbacks.onReorderSave?.(save.key, idx - 1));
-
-      const downBtn = document.createElement('button');
-      downBtn.type = 'button';
-      downBtn.className = 'save-mini-btn';
-      downBtn.innerHTML = renderIconSvg('arrow-down', { size: 12 });
-      downBtn.disabled = idx === total - 1;
-      downBtn.setAttribute('aria-label', `Move ${save.name} down`);
-      downBtn.addEventListener('click', () => callbacks.onReorderSave?.(save.key, idx + 1));
-
-      sortWrap.append(upBtn, downBtn);
-
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'roster-delete-btn';
-      delBtn.innerHTML = renderIconSvg('x', { size: 13 });
-      delBtn.disabled = total <= 1;
-      delBtn.setAttribute('aria-label', `Delete savefile ${save.name}`);
-      delBtn.title = total <= 1 ? 'At least one savefile required' : `Delete ${save.name}`;
-      delBtn.addEventListener('click', () => callbacks.onDeleteSave(save.key));
-
-      li.append(cb, selectBtn, sortWrap, delBtn);
-      savesListEl.appendChild(li);
+  function createSaveRow(key) {
+    const element = document.createElement('li');
+    element.className = 'save-row';
+    element.dataset.saveKey = key;
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'save-select-cb';
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) selectedKeys.add(key);
+      else selectedKeys.delete(key);
+      syncBatchUi(lastWorkspace);
     });
+
+    const select = document.createElement('button');
+    select.type = 'button';
+    select.className = 'save-item-btn';
+    const indicator = document.createElement('span');
+    indicator.className = 'save-dot';
+    indicator.setAttribute('aria-hidden', 'true');
+    const title = document.createElement('span');
+    title.className = 'save-item-name';
+    const badge = document.createElement('span');
+    badge.className = 'badge badge-active-save';
+    badge.textContent = 'Active';
+    const count = document.createElement('span');
+    count.className = 'save-item-meta';
+    select.append(indicator, title, badge, count);
+    select.addEventListener('click', () => {
+      if (lastWorkspace.activeSaveKey !== key) callbacks.onSwitchSave(key);
+    });
+
+    const sort = document.createElement('div');
+    sort.className = 'save-sort-controls';
+    let position;
+    function moveButton(icon, step) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'save-mini-btn';
+      button.innerHTML = renderIconSvg(icon, { size: 12 });
+      button.addEventListener('click', () => callbacks.onReorderSave?.(key, position + step));
+      return button;
+    }
+    const up = moveButton('arrow-up', -1);
+    const down = moveButton('arrow-down', 1);
+    sort.append(up, down);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'roster-delete-btn';
+    remove.innerHTML = renderIconSvg('x', { size: 13 });
+    remove.addEventListener('click', () => callbacks.onDeleteSave(key));
+    element.append(checkbox, select, sort, remove);
+
+    let previous = [];
+    function update(save, index, workspace) {
+      const active = workspace.activeSaveKey === key;
+      const total = workspace.saves.length;
+      position = index;
+      const checked = selectedKeys.has(key);
+      const values = [active, total, position, checked, save.name, save.buildings.length];
+      if (values.every((value, i) => value === previous[i]) && checkbox.checked === checked) return;
+      previous = values;
+      checkbox.checked = checked;
+      checkbox.setAttribute('aria-label', `Select savefile ${save.name}`);
+      select.setAttribute('aria-current', String(active));
+      indicator.classList.toggle('is-active', active);
+      badge.hidden = !active;
+      setText(title, save.name);
+      setText(count, `${save.buildings.length}/${LIMITS.MAX_BUILDINGS_PER_SAVE}`);
+      up.disabled = index === 0;
+      up.setAttribute('aria-label', `Move ${save.name} up`);
+      down.disabled = index === total - 1;
+      down.setAttribute('aria-label', `Move ${save.name} down`);
+      remove.disabled = total <= 1;
+      remove.setAttribute('aria-label', `Delete savefile ${save.name}`);
+      remove.dataset.tipDesc = total <= 1 ? 'At least one savefile required' : `Delete ${save.name}`;
+    }
+    return { element, update };
   }
 
   return {
     render,
+    destroy,
     save: callbacks.onSaveNow,
     createBlank: callbacks.onCreateBlank,
     clone: callbacks.onCloneCurrent,

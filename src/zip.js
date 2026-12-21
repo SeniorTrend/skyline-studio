@@ -1,5 +1,5 @@
 // @ts-check
-// Zero-dependency PKZIP (Store / method 0) archive builder for exporting the entire workspace as a .zip file.
+// PKZIP writer. Existing exports use Store, callers may supply raw DEFLATE bytes per entry.
 // Produces standard ZIP files readable natively by macOS Finder, iOS Files, Windows Explorer, and unzip.
 
 const CRC_TABLE = (() => {
@@ -37,9 +37,10 @@ function toDosTimeDate(date = new Date()) {
 }
 
 /**
- * Builds a valid ZIP archive Uint8Array from an array of `{ name: string, content: string | Uint8Array }`.
+ * A supplied deflated payload must encode the UTF-8 or binary content without a zlib wrapper.
+ * Tiny entries stay uncompressed if DEFLATE would make them larger.
+ * @param {{name: string, content: string | Uint8Array, deflated?: Uint8Array}[]} entries
  */
-/** @param {{name: string, content: string | Uint8Array}[]} entries */
 export function buildZipArchive(entries, now = new Date()) {
   const encoder = new TextEncoder();
   const { dosTime, dosDate } = toDosTimeDate(now);
@@ -55,6 +56,8 @@ export function buildZipArchive(entries, now = new Date()) {
         : encoder.encode(String(entry.content ?? ''));
     const checksum = crc32(dataBytes);
     const size = dataBytes.length;
+    const payload = entry.deflated && entry.deflated.length < size ? entry.deflated : dataBytes;
+    const method = payload === dataBytes ? 0 : 8;
 
     // Local File Header (30 bytes + name)
     const localHeader = new Uint8Array(30 + nameBytes.length);
@@ -62,17 +65,17 @@ export function buildZipArchive(entries, now = new Date()) {
     lv.setUint32(0, 0x04034b50, true); // local header signature
     lv.setUint16(4, 20, true);         // version needed (2.0)
     lv.setUint16(6, 0x0800, true);     // UTF-8 filename flag
-    lv.setUint16(8, 0, true);          // compression method: 0 (store)
+    lv.setUint16(8, method, true);
     lv.setUint16(10, dosTime, true);
     lv.setUint16(12, dosDate, true);
     lv.setUint32(14, checksum, true);
-    lv.setUint32(18, size, true);
+    lv.setUint32(18, payload.length, true);
     lv.setUint32(22, size, true);
     lv.setUint16(26, nameBytes.length, true);
     lv.setUint16(28, 0, true);         // extra field length
     localHeader.set(nameBytes, 30);
 
-    localParts.push(localHeader, dataBytes);
+    localParts.push(localHeader, payload);
 
     // Central Directory File Header (46 bytes + name)
     const centralHeader = new Uint8Array(46 + nameBytes.length);
@@ -81,11 +84,11 @@ export function buildZipArchive(entries, now = new Date()) {
     cv.setUint16(4, 20, true);         // version made by
     cv.setUint16(6, 20, true);         // version needed
     cv.setUint16(8, 0x0800, true);     // UTF-8 filename flag
-    cv.setUint16(10, 0, true);         // compression method: 0 (store)
+    cv.setUint16(10, method, true);
     cv.setUint16(12, dosTime, true);
     cv.setUint16(14, dosDate, true);
     cv.setUint32(16, checksum, true);
-    cv.setUint32(20, size, true);
+    cv.setUint32(20, payload.length, true);
     cv.setUint32(24, size, true);
     cv.setUint16(28, nameBytes.length, true);
     cv.setUint16(30, 0, true);         // extra length
@@ -97,7 +100,7 @@ export function buildZipArchive(entries, now = new Date()) {
     centralHeader.set(nameBytes, 46);
 
     centralParts.push(centralHeader);
-    offset += localHeader.length + dataBytes.length;
+    offset += localHeader.length + payload.length;
   }
 
   const centralDirOffset = offset;

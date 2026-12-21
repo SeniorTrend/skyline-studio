@@ -5,13 +5,12 @@ import { dialogOwnsKeyboard } from '../../interaction/canvasKeyboard.js';
 /**
  * @param {Pick<import('../../types/controllers.js').StudioServices,
  *   'scope' | 'buildings' | 'store' | 'commands' | 'filesUI'
- *   | 'session' | 'dialogs' | 'getSelection' | 'selectBuilding' | 'markBuildingsChanged'
- *   | 'syncAllViews' | 'reframeDefault' | 'quickTour' | 'toggleFpsCounter' | 'toggleAllPanelsMode'
+ *   | 'session' | 'dialogs' | 'getSelection' | 'selectBuilding' | 'edits' | 'reframeDefault' | 'quickTour' | 'toggleFpsCounter' | 'toggleAllPanelsMode'
  *   | 'drafting' | 'exports' | 'clearHighlight' | 'openSettings' | 'announce'>} options
  */
 export function mountKeyboard({
   scope, buildings, store, commands, filesUI, session, dialogs, getSelection, selectBuilding,
-  markBuildingsChanged, syncAllViews, reframeDefault, quickTour, toggleFpsCounter,
+  edits, reframeDefault, quickTour, toggleFpsCounter,
   toggleAllPanelsMode, drafting, exports, clearHighlight, openSettings, announce,
 }) {
   const { addBuildingAt, cutBuildingByKey, copyBuildingByKey, pasteBuildingFromClipboard,
@@ -48,17 +47,6 @@ export function mountKeyboard({
     dialogs.openCommandPalette(list);
   }
 
-  /** @param {number} deltaM */
-  function nudgeSelectedX(deltaM) {
-    const key = getSelection();
-    if (!key) return;
-    const cur = store.getByKey(key);
-    if (!cur || cur.locked) return;
-    store.update(key, { x: cur.x + deltaM, userEdited: true });
-    markBuildingsChanged({ label: `Nudge ${cur.name}` });
-    syncAllViews();
-  }
-
   /** @param {number} step */
   function cycleSelection(step) {
     const all = store.getAll().filter((b) => !b.hidden);
@@ -83,10 +71,10 @@ export function mountKeyboard({
         case 'delete-building': if (getSelection()) removeBuildingByKey(getSelection()); break;
         case 'reset-view': reframeDefault(); announce('Reset camera view.'); break;
         case 'toggle-measure': toggleMeasureMode(); break;
-        case 'nudge-left': nudgeSelectedX(-1); break;
-        case 'nudge-right': nudgeSelectedX(1); break;
-        case 'nudge-left-fast': nudgeSelectedX(-10); break;
-        case 'nudge-right-fast': nudgeSelectedX(10); break;
+        case 'nudge-left': edits.nudge(-1); break;
+        case 'nudge-right': edits.nudge(1); break;
+        case 'nudge-left-fast': edits.nudge(-10); break;
+        case 'nudge-right-fast': edits.nudge(10); break;
         case 'cycle-next-building': cycleSelection(1); break;
         case 'cycle-prev-building': cycleSelection(-1); break;
         default: break;

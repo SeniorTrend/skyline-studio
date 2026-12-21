@@ -17,6 +17,7 @@ export { getBuildingHandles, hitTestHandles } from './render/handles.js';
 
 const scene = createSceneRenderer();
 export const resetRendererCaches = scene.resetCaches;
+export const getLastDrawCount = scene.getLastDrawCount;
 export const getRendererCacheStats = scene.getCacheStats;
 
 /** @param {CanvasRenderingContext2D} ctx @param {import('./types/render.js').EditorFrame} state */

@@ -4,13 +4,13 @@ import { createContextMenuController } from '../contextMenu.js';
 
 /**
  * @param {Pick<import('../../types/controllers.js').StudioServices,
- *   'scope' | 'store' | 'commands' | 'buildings' | 'camera'
+ *   'scope' | 'edits' | 'commands' | 'buildings' | 'camera'
  *   | 'exports' | 'panelState' | 'getWindows' | 'selectBuilding' | 'addInheritedZoneToBuilding'
- *   | 'openSettings' | 'markBuildingsChanged' | 'syncAllViews' | 'persistActiveNow' | 'announce'>} options
+ *   | 'openSettings' | 'persistActiveNow' | 'announce'>} options
  */
 export function mountContextMenus({
-  scope, store, commands, buildings, camera, exports, panelState, getWindows, selectBuilding,
-  addInheritedZoneToBuilding, openSettings, markBuildingsChanged, syncAllViews,
+  scope, edits, commands, buildings, camera, exports, panelState, getWindows, selectBuilding,
+  addInheritedZoneToBuilding, openSettings,
   persistActiveNow, announce,
 }) {
   const { addBuildingAt, cutBuildingByKey, copyBuildingByKey, pasteBuildingFromClipboard,
@@ -42,16 +42,7 @@ export function mountContextMenus({
           label: nextLayer === 'background' ? 'Move to Background' : 'Move to Foreground',
           disabled: !canEdit,
           icon: 'layers',
-          action: () => {
-            const cur = store.getByKey(building.key);
-            if (cur?.locked) {
-              announce(`${cur.name} is locked. Unlock it before moving layers.`);
-              return;
-            }
-            store.update(building.key, { layer: nextLayer, userEdited: true });
-            markBuildingsChanged({ label: `Move ${building.name} Layer` });
-            syncAllViews();
-          },
+          action: () => edits.moveLayer(building.key, nextLayer),
         },
         { type: 'divider' },
         {

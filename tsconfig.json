@@ -5,7 +5,9 @@
     "moduleResolution": "NodeNext",
     "strict": true,
     "allowJs": true,
-    "checkJs": false,
+    "checkJs": true,
+    "isolatedModules": true,
+    "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,
     "types": []

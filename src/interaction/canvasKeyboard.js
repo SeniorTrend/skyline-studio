@@ -18,6 +18,7 @@ export function createCanvasKeyboard(target, { onSpace, onZoomStep, onDeselect }
   function keydown(event) {
     if (event.defaultPrevented || defaultIsTypingTarget(event.target)) return;
     if (dialogOwnsKeyboard(target, event)) return;
+    if ((event.metaKey || event.ctrlKey) && ['+', '=', '-', '_', '0'].includes(event.key)) return;
     if (event.code === 'Space') {
       event.preventDefault();
       onSpace(true);

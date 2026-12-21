@@ -3,11 +3,11 @@ import { LIMITS } from '../../constants.js';
 
 /**
  * @param {Pick<import('../../types/controllers.js').StudioServices,
- *   'store' | 'commands' | 'selection' | 'selectBuilding' | 'clearHover'
+ *   'store' | 'edits' | 'commands' | 'selection' | 'selectBuilding' | 'clearHover'
  *   | 'markBuildingsChanged' | 'syncAllViews' | 'getDialogs' | 'announce' | 'getRibbon'>} options
  */
 export function buildingActions({
-  store, commands, selection, selectBuilding, clearHover, markBuildingsChanged, syncAllViews,
+  store, edits, commands, selection, selectBuilding, clearHover, markBuildingsChanged, syncAllViews,
   getDialogs, announce, getRibbon,
 }) {
   /** @param {number | null} [worldX] */
@@ -40,8 +40,7 @@ export function buildingActions({
   /** @param {string} key */
   function forgetBuilding(key) {
     if (selection.buildingKey === key) {
-      selection.buildingKey = null;
-      selection.zoneKey = null;
+      selection.clear();
     }
     clearHover(key);
   }
@@ -126,21 +125,7 @@ export function buildingActions({
     return true;
   }
 
-  /** @param {string | null} key */
-  function rerollBuilding(key) {
-    if (!key) return;
-    const cur = store.getByKey(key);
-    if (!cur) return;
-    if (cur.locked) {
-      announce(cur.name + ' is locked. Unlock it before renaming.');
-      return;
-    }
-    const updated = commands.rerollBuildingName(key);
-    if (!updated) return;
-    markBuildingsChanged({ label: 'Reroll Name' });
-    syncAllViews();
-    announce('Renamed building to ' + updated.name + '.');
-  }
+  const rerollBuilding = edits.rerollName;
 
   return { addBuildingAt, duplicateBuildingByKey, removeBuildingByKey, syncClipboardControls, copyBuildingByKey, cutBuildingByKey, pasteBuildingFromClipboard, rerollBuilding };
 }

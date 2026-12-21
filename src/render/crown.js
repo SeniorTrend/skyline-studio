@@ -104,10 +104,10 @@ export function drawRoofBulkhead(ctx, building, tone, camera, dpr, flags) {
   bhGrad.addColorStop(0, tone.sideShade);
   bhGrad.addColorStop(0.68, tone.sideShade);
   bhGrad.addColorStop(1, tone.mechFill);
-  ctx.fillStyle = bhGrad;
+  ctx.fillStyle = building.bulkhead.parapet ? tone.fill : bhGrad;
   ctx.fillRect(left, top, w, h);
 
-  drawBulkheadVents();
+  if (!building.bulkhead.parapet) drawBulkheadVents();
   ctx.restore();
 
   ctx.save();

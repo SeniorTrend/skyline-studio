@@ -1,7 +1,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCamera, worldToScreen } from '../src/camera.js';
-import { drawBuilding } from '../src/render/buildingRenderer.js';
+import { getMassingBoxes, getZoneBoxesForBuilding } from '../src/render/massing.js';
+import { drawBuilding, drawBuildingOutlineOverlay } from '../src/render/buildingRenderer.js';
 import { renderSkyline, resetRendererCaches, getTone } from '../src/renderer.js';
 import { getBulkheadRect } from '../src/buildingGeometry.js';
 import { exportBuildingToSvg } from '../src/export/visualExporter.js';
@@ -9,6 +10,46 @@ import { makeBuilding } from './helpers/fixtures.js';
 import { recordingCanvas } from './helpers/recordingCanvas.js';
 
 describe('elevation paint passes', () => {
+  test('shallow joined walls draw straight through mechanical bands and stop at the defined setback', () => {
+    const tower = makeBuilding({
+      x: 468.1, width: 63.8,
+      taperGroups: [{ key: 'upper', taperLeftDeg: 1 }],
+      zones: [
+        { kind: 'lobby', floors: 1, floorHeight: 8 },
+        ...Array.from({ length: 24 }, (_, i) => ({
+          kind: i % 3 ? 'occupied' : 'mechanical', width: 59, floors: 1, floorHeight: 3.4, taperGroupKey: 'upper',
+        })),
+        { kind: 'occupied', width: 42, floors: 1, floorHeight: 4 },
+      ],
+    });
+    for (const [zoom, dpr] of [[1, 1], [1, 2], [1.5, 1.5], [2, 2]]) {
+      const camera = { ...createCamera(), zoom, offsetX: 140.37 };
+      const boxes = getZoneBoxesForBuilding(tower, camera, dpr, getBulkheadRect(tower));
+      assert.ok(boxes.slice(1, -1).every(box => box.isTapered));
+      const masses = getMassingBoxes(tower, boxes);
+      assert.equal(masses.length, 3);
+      const start = tower.zoneGeometries[1];
+      const end = tower.zoneGeometries.at(-2);
+      const body = recordingCanvas().getContext('2d');
+      const selection = recordingCanvas().getContext('2d');
+      drawBuilding(body, tower, camera, dpr, 1 / dpr, {});
+      drawBuildingOutlineOverlay(selection, tower, camera, dpr, 'blue', 2);
+      for (const side of ['Left', 'Right']) {
+        const from = worldToScreen(camera, start['base' + side], start.yBottom).x;
+        const to = worldToScreen(camera, end['top' + side], end.yTop).x;
+        for (const { operations } of [body, selection]) {
+          assert.ok(operations.some((op, i) => op.method === 'moveTo' &&
+            op.args[0] === from && op.args[1] === boxes[1].bottom &&
+            operations[i + 1]?.method === 'lineTo' && operations[i + 1].args[0] === to &&
+            operations[i + 1].args[1] === boxes.at(-2).top));
+        }
+      }
+    }
+    const svg = exportBuildingToSvg(tower);
+    assert.equal(svg.match(/fill="url\(#bodyGrad\)"/g).length, 3);
+    assert.equal(svg.match(/<clipPath id="zoneClip-/g).length, tower.zones.length);
+  });
+
   for (const mechStyle of ['barcode', 'bar', 'louver']) {
     test(`${mechStyle} band follows massing and precedes slabs, divider, crown and silhouette`, () => {
       const tower = makeBuilding({

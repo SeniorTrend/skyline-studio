@@ -1,12 +1,13 @@
 // @ts-check
 /** @import {Building, ZoneGeometry} from '../types/domain.js' */
+import { getFacadeScreens } from '../geometry/facadeScreens.js';
 import { getTone, resolveHighContrastTone } from '../palettes.js';
 import {
   computeStructureMetrics,
   getBulkheadRect,
   getZoneSpanAtY,
 } from '../buildingGeometry.js';
-import { computeSteppedSilhouetteSegments } from '../geometry/silhouette.js';
+import { computeSteppedSilhouetteSegments, mergeTaperProfiles } from '../geometry/silhouette.js';
 
 /** @param {string} toneKey */
 function resolveTone(toneKey, { highContrast = false, isDusk = false } = {}) {
@@ -93,8 +94,9 @@ export function exportBuildingToSvg(building, { highContrast = false, isDusk = f
     );
   }
 
-  // Zone masses
-  for (const p of zonePolys) {
+  // Joined walls share a single fill and exterior edge across storeys.
+  const masses = mergeTaperProfiles(zoneGeometries, zonePolys);
+  for (const p of masses) {
     parts.push(
       `<polygon points="${fmt(p.baseLeft)},${fmt(p.bottom)} ${fmt(p.baseRight)},${fmt(p.bottom)} ${fmt(p.topRight)},${fmt(p.top)} ${fmt(p.topLeft)},${fmt(p.top)}" fill="url(#bodyGrad)"/>`
     );
@@ -103,7 +105,13 @@ export function exportBuildingToSvg(building, { highContrast = false, isDusk = f
   // Lobby bays & mechanical zones inside clipped polygons
   for (const p of zonePolys) {
     const { zoneGeometry } = p;
-    if (zoneGeometry.kind === 'lobby') {
+    if (zoneGeometry.facadeScreen) {
+      const rows = getFacadeScreens(zoneGeometry).map(row => {
+        const color = row.opening ? tone.stroke : tone.mechBarFill;
+        return `<rect x="${fmt(toSvgX(row.x))}" y="${fmt(toSvgY(row.yTop))}" width="${fmt(row.width)}" height="${fmt(row.height)}" fill="${escXml(color)}" opacity="${row.opening ? 1 : 0.68}"/>`;
+      });
+      parts.push(`<g clip-path="url(#zoneClip-${p.zoneIndex})">${rows.join('')}</g>`);
+    } else if (zoneGeometry.kind === 'lobby') {
       appendLobby(p, zoneGeometry);
     } else if (zoneGeometry.kind === 'mechanical') {
       appendMechanicalBand(p, zoneGeometry);
@@ -115,7 +123,7 @@ export function exportBuildingToSvg(building, { highContrast = false, isDusk = f
   appendBulkhead();
 
   // Exterior silhouette border
-  const segments = computeSteppedSilhouetteSegments(zonePolys, {
+  const segments = computeSteppedSilhouetteSegments(masses, {
     omitTopEdge: bulkhead.isIntegrated && bulkhead.integratedFloors > 0,
   });
   const pathD = segments.map((s) => `M${fmt(s.x1)} ${fmt(s.y1)} L${fmt(s.x2)} ${fmt(s.y2)}`).join(' ');
@@ -230,7 +238,7 @@ export function exportBuildingToSvg(building, { highContrast = false, isDusk = f
       );
     } else {
       parts.push(
-        `<polygon points="${bhPts}" fill="url(#bhGrad)" stroke="${escXml(tone.stroke)}" stroke-width="1"/>`
+        `<polygon points="${bhPts}" fill="${building.bulkhead.parapet ? escXml(tone.fill) : 'url(#bhGrad)'}" stroke="${escXml(tone.stroke)}" stroke-width="1"/>`
       );
     }
   }

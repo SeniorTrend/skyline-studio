@@ -50,9 +50,7 @@ jobs:
           node-version: 24
 
       - name: Package Classic and Ribbon
-        run: |
-          mkdir dist
-          git archive HEAD index.html ribbon.html styles.css ribbon.css LICENSE NOTICE 'src/*.js' | tar -x -C dist
+        run: npm run build
 
       - name: Deploy to Cloudflare Pages
         env:

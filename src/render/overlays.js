@@ -2,6 +2,8 @@
 /** @import * as Paint from '../types/render.js' */
 // Canvas 2D selection overlays, hover tags, dimension brackets, and interactive drag handles.
 
+import { getZoneScreenPoly, traceTrapezoidPath } from './massing.js';
+import { ANNOTATION_FONT } from './typography.js';
 import { CAMERA_LIMITS } from '../constants.js';
 import { computeStructureMetrics } from '../buildingGeometry.js';
 import { worldToScreen } from '../camera.js';
@@ -58,7 +60,7 @@ export function drawHoverTag(ctx, building, camera) {
   const text = `${building.name} · ${building.height} m (+${building.bulkhead.height} m bulkhead) · ${formatBuildingSummary(building)}`;
 
   ctx.save();
-  ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.font = '500 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   const metrics = ctx.measureText(text);
   const padX = 8;
   const pillW = metrics.width + padX * 2;
@@ -87,11 +89,16 @@ export function drawSelectionOverlay(ctx, building, camera, dpr, { showHandles =
   const tipY = worldToScreen(camera, building.x, building.totalHeight).y;
   const handles = getBuildingHandles(building, camera);
 
-  const placeOnRight = tr.x + 150 < camera.viewportWidth;
+  ctx.save();
+  ctx.font = ANNOTATION_FONT;
+  const heightLabel = `${building.height} m (+${building.bulkhead.height} m bulkhead)`;
+  const subLabel = formatBuildingSummary(building);
+  const labelW = Math.max(ctx.measureText(heightLabel).width, ctx.measureText(subLabel).width) + 16;
+  const rightSpace = camera.viewportWidth - tr.x;
+  const leftSpace = bl.x - CAMERA_LIMITS.RULER_WIDTH_PX;
+  const placeOnRight = rightSpace >= labelW + 20 || rightSpace >= leftSpace;
   const dimX = snapHalfDevicePx(placeOnRight ? tr.x + 12 : bl.x - 12, dpr);
   const tickDir = placeOnRight ? 1 : -1;
-
-  ctx.save();
 
   // Main structural roof bracket (0 m -> roofHeight)
   ctx.strokeStyle = 'rgba(29, 78, 216, 0.72)';
@@ -133,16 +140,6 @@ export function drawSelectionOverlay(ctx, building, camera, dpr, { showHandles =
     ctx.stroke();
   }
 
-  // Height + zone summary pill
-  const heightLabel = `${building.height} m (+${building.bulkhead.height} m bulkhead)`;
-  const subLabel = formatBuildingSummary(building);
-
-  ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-  const w1 = ctx.measureText(heightLabel).width;
-  ctx.font = '500 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-  const w2 = ctx.measureText(subLabel).width;
-
-  const labelW = Math.max(w1, w2) + 16;
   const labelH = 34;
   const labelX = placeOnRight ? dimX + 7 : dimX - 7 - labelW;
   const labelY = Math.max(66, Math.min(bl.y - labelH - 4, (tr.y + bl.y) / 2 - labelH / 2));
@@ -154,13 +151,11 @@ export function drawSelectionOverlay(ctx, building, camera, dpr, { showHandles =
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
   ctx.fillStyle = '#1e3a8a';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillText(heightLabel, labelX + 8, labelY + 5);
 
-  ctx.font = '500 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
   ctx.fillStyle = '#475569';
   ctx.fillText(subLabel, labelX + 8, labelY + 19);
 
@@ -199,18 +194,8 @@ export function drawHighlightedZoneOverlay(ctx, building, zoneKey, camera, dpr) 
   if (!building || !zoneKey) return;
   const zoneGeometry = building.zoneGeometries?.find((z) => z.key === zoneKey);
   if (!zoneGeometry) return;
-  const baseLeft = worldToScreen(camera, zoneGeometry.baseLeft ?? zoneGeometry.xLeft, zoneGeometry.yBottom);
-  const baseRight = worldToScreen(camera, zoneGeometry.baseRight ?? zoneGeometry.xRight, zoneGeometry.yBottom);
-  const topLeft = worldToScreen(camera, zoneGeometry.topLeft ?? zoneGeometry.xLeft, zoneGeometry.yTop);
-  const topRight = worldToScreen(camera, zoneGeometry.topRight ?? zoneGeometry.xRight, zoneGeometry.yTop);
-
   ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(snapDevicePx(baseLeft.x, dpr), snapDevicePx(baseLeft.y, dpr));
-  ctx.lineTo(snapDevicePx(baseRight.x, dpr), snapDevicePx(baseRight.y, dpr));
-  ctx.lineTo(snapDevicePx(topRight.x, dpr), snapDevicePx(topRight.y, dpr));
-  ctx.lineTo(snapDevicePx(topLeft.x, dpr), snapDevicePx(topLeft.y, dpr));
-  ctx.closePath();
+  traceTrapezoidPath(ctx, getZoneScreenPoly(zoneGeometry, building, camera, dpr));
   ctx.fillStyle = 'rgba(37, 99, 235, 0.16)';
   ctx.fill();
   ctx.strokeStyle = '#2563eb';
@@ -260,7 +245,7 @@ export function drawDualResizeBoxes(ctx, building, camera, dpr) {
 
   // Compact Site & Bulk readout pill above the roof
   const label = `Site: ${struct.siteWidth.toFixed(0)} m  ·  Bulk: ${struct.largestStructuralWidth.toFixed(0)} m`;
-  ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  ctx.font = ANNOTATION_FONT;
   const tw = ctx.measureText(label).width;
   const pillW = tw + 16;
   const pillH = 22;
@@ -303,7 +288,7 @@ export function drawSmartGuides(ctx, guides, camera, dpr) {
     if (g.label) {
       ctx.save();
       ctx.setLineDash([]);
-      ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+      ctx.font = ANNOTATION_FONT;
       const w = ctx.measureText(g.label).width + 10;
       const h = 18;
       const lx = Math.max(CAMERA_LIMITS.RULER_WIDTH_PX + 4, screenX - w / 2);
@@ -377,7 +362,7 @@ export function drawTapeMeasureOverlay(ctx, measurement, camera, dpr, isDusk = f
 
   // Callout pill at midpoint
   const text = `${measurement.distance.toFixed(1)} m · ΔX ${measurement.absDx.toFixed(1)} m · ΔY ${measurement.absDy.toFixed(1)} m · ${measurement.angleDeg.toFixed(1)}°`;
-  ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  ctx.font = ANNOTATION_FONT;
   const tw = ctx.measureText(text).width;
   const pillW = tw + 16;
   const pillH = 22;

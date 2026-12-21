@@ -2,6 +2,7 @@
 /** @import {UiPreferences, PreferencePatch} from '../types/studio.js' */
 // General Settings dialog controller (Theme, Canvas Backdrop, Sidebar Layout, Defaults, Experimental).
 
+import { INTERFACE_SCALES } from '../uiPrefs.js';
 import { createControllerScope } from './controllerScope.js';
 /** @param {ReturnType<typeof import('./studio/panelControls.js').settingsControls> & {
  * onChangePrefs(patch: PreferencePatch): void, onResetPrefs(): void, onClearHistory(): void,
@@ -18,6 +19,7 @@ export function createSettingsDialogController({
   btnSettingsTour,
   themeBtns,
   systemHintEl,
+  selectInterfaceScale,
   selectBackdrop,
   selectCompass,
   selectLayout,
@@ -39,6 +41,11 @@ export function createSettingsDialogController({
   onStartTour,
 }) {
   const scope = createControllerScope();
+  selectInterfaceScale.replaceChildren(...INTERFACE_SCALES.map(scale => new Option(scale + '%', String(scale))));
+  scope.listen(selectInterfaceScale, 'change', () => {
+    onChangePrefs({ interfaceScale: Number(selectInterfaceScale.value) });
+  });
+
   /** @param {UiPreferences} prefs @param {boolean} systemIsDark */
   function sync(prefs, systemIsDark) {
     for (const btn of themeBtns) {
@@ -47,6 +54,7 @@ export function createSettingsDialogController({
     if (systemHintEl) {
       systemHintEl.textContent = `System is currently ${systemIsDark ? 'dark' : 'light'}`;
     }
+    selectInterfaceScale.value = String(prefs.interfaceScale);
     selectBackdrop.value = prefs.canvasBackdrop;
     if (selectCompass) selectCompass.value = prefs.compassFacing || 'north';
     selectLayout.value = prefs.layoutMode;

@@ -9,9 +9,6 @@ import { matchingControls, requiredElement as control, requiredInput, requiredSe
 import { BULKHEAD_ALIGNMENT, LIMITS } from '../constants.js';
 import { DAYTIME_TONES } from '../palettes.js';
 
-const DEFAULT_HELP_TEXT =
-  'Hover any command for a tooltip · Drag sky to pan · Scroll to zoom (1×–2×) · Right-click anywhere for quick actions';
-
 /** @param {string} key @param {boolean} active */
 function pressed(key, active) {
   control(key).setAttribute('aria-pressed', String(active));
@@ -277,7 +274,7 @@ function renderPanels({ sidebarOpen, editorOpen, sidebarFloating, editorFloating
 /** @param {{title: string, desc: string} | null} info */
 function renderHelp(info) {
   setText(control('status-help-badge'), info?.title || 'Help');
-  setText(control('status-help-text'), info?.desc || info?.title || DEFAULT_HELP_TEXT);
+  setText(control('status-help-text'), info?.desc || info?.title || '');
 }
 
 /** @param {Pick<Ribbon.Availability, 'count' | 'canPaste'>} availability */

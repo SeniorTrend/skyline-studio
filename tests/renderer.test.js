@@ -174,7 +174,7 @@ describe('offset tower profile across drawing and editing', () => {
     const edges = [];
     ctx.lineTo = (x, y) => edges.push([x, y]);
     renderSkyline(ctx, { camera, buildings: [tower], dpr: 1, buildingsVersion: 1 });
-    assert.ok(edges.some(([x, y]) => x === 234 && y === handles.roof.y));
+    assert.ok(edges.some(([x, y]) => x === tower.floors.at(-1).topLeft && y === handles.roof.y));
     const svg = exportBuildingToSvg(tower);
     assert.ok(svg.includes('26.00,69.00 56.00,69.00 56.00,21.00 30.20,21.00'));
   });

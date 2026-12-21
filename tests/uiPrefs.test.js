@@ -5,6 +5,38 @@ import { PANEL_SIZE_LIMITS, clampPanelSize, createUiPrefsStore } from '../src/ui
 import { createMockStorage } from './helpers/mockStorage.js';
 
 describe('uiPrefs store', () => {
+  test('window preferences restore hierarchy placement and diagnostics position independently', () => {
+    const storage = createMockStorage();
+    const prefs = createUiPrefsStore(storage);
+    assert.equal(prefs.get().hierarchyOpen, false);
+    prefs.update({ hierarchyOpen: true, hierarchySide: 'right' });
+    prefs.update({ diagnosticsPosition: { x: 14, y: 70 } });
+    const reloaded = createUiPrefsStore(storage);
+    assert.equal(reloaded.get().hierarchyOpen, true);
+    assert.equal(reloaded.get().hierarchySide, 'right');
+    assert.deepEqual(reloaded.get().diagnosticsPosition, { x: 14, y: 70 });
+    const safe = reloaded.update({ hierarchyOpen: 'no', hierarchySide: 'top', diagnosticsPosition: { x: 4, y: 'invalid' } });
+    assert.equal(safe.hierarchyOpen, false);
+    assert.equal(safe.hierarchySide, 'left');
+    assert.equal(safe.diagnosticsPosition, null);
+    assert.equal(reloaded.reset().hierarchyOpen, false);
+  });
+
+  test('interface scale is shared across reloads and falls back safely for unsupported sizes', () => {
+    const storage = createMockStorage();
+    const prefs = createUiPrefsStore(storage);
+    assert.equal(prefs.get().interfaceScale, 100);
+    for (const interfaceScale of [90, 110, 125, 150]) {
+      prefs.update({ interfaceScale });
+      assert.equal(createUiPrefsStore(storage).get().interfaceScale, interfaceScale);
+    }
+    for (const interfaceScale of [0, -1, 500, '125', null]) {
+      assert.equal(prefs.update({ interfaceScale }).interfaceScale, 100);
+    }
+    prefs.update({ interfaceScale: 125 });
+    assert.equal(prefs.reset().interfaceScale, 100);
+  });
+
   test('independent zone inheritance preferences survive reload and reset', () => {
     const storage = createMockStorage();
     const prefs = createUiPrefsStore(storage);

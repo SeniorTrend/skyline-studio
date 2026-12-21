@@ -21,6 +21,7 @@ export interface StudioServices {
   scope: Scope
   store: Store
   commands: Commands
+  edits: ReturnType<typeof import('../app/buildingEdits.js').createBuildingEdits>
   selection: Selection
   session: Session
   workspaceStorage: ReturnType<typeof import('../storage.js').createWorkspaceStorage>

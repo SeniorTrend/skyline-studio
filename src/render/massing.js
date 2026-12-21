@@ -1,7 +1,7 @@
 // @ts-check
 /** @import * as Paint from '../types/render.js' */
 import { getZoneSpanAtY } from '../buildingGeometry.js';
-import { computeSteppedSilhouetteSegments } from '../geometry/silhouette.js';
+import { computeSteppedSilhouetteSegments, mergeTaperProfiles, zoneBox } from '../geometry/silhouette.js';
 import { worldToScreen } from '../camera.js';
 import { snapDevicePx, snapHalfDevicePx } from './canvasPrimitives.js';
 
@@ -24,8 +24,9 @@ export function traceTrapezoidPath(ctx, poly) {
  * @param {import('../types/view.js').Camera} camera
  * @param {number} dpr
  * @param {number | null} [clipTopY]
+ * @param {boolean} [preserveX]
  */
-function getZoneScreenPoly(zoneGeometry, building, camera, dpr, clipTopY = null) {
+export function getZoneScreenPoly(zoneGeometry, building, camera, dpr, clipTopY = null, preserveX = hasSlope(building)) {
   const fallbackLeft = Number.isFinite(zoneGeometry?.xLeft) ? zoneGeometry.xLeft : building.x;
   const fallbackRight = Number.isFinite(zoneGeometry?.xRight) ? zoneGeometry.xRight : building.x + building.width;
   const baseLeftWorld = Number.isFinite(zoneGeometry?.baseLeft) ? zoneGeometry.baseLeft : fallbackLeft;
@@ -45,27 +46,27 @@ function getZoneScreenPoly(zoneGeometry, building, camera, dpr, clipTopY = null)
   const tlPt = worldToScreen(camera, topLeftWorld, yTopWorld);
   const trPt = worldToScreen(camera, topRightWorld, yTopWorld);
 
-  const baseLeft = snapDevicePx(blPt.x, dpr);
-  const baseRight = snapDevicePx(brPt.x, dpr);
-  const topLeft = snapDevicePx(tlPt.x, dpr);
-  const topRight = snapDevicePx(trPt.x, dpr);
-  const bottom = snapDevicePx(blPt.y, dpr);
-  const top = snapDevicePx(tlPt.y, dpr);
-  const left = Math.min(baseLeft, topLeft);
-  const right = Math.max(baseRight, topRight);
-  return {
-    baseLeft,
-    baseRight,
-    topLeft,
-    topRight,
-    left,
-    right,
-    top,
-    bottom,
-    widthPx: Math.max(2, right - left),
-    heightPx: Math.max(1, bottom - top),
-    isTapered: Math.abs(topLeft - baseLeft) > 0.5 || Math.abs(topRight - baseRight) > 0.5,
-  };
+  // A shallow incline can move less than one pixel per storey. Keep the
+  // shared x coordinates on both sides of a join, including vertical walls.
+  return zoneBox({
+    baseLeft: preserveX ? blPt.x : snapDevicePx(blPt.x, dpr),
+    baseRight: preserveX ? brPt.x : snapDevicePx(brPt.x, dpr),
+    topLeft: preserveX ? tlPt.x : snapDevicePx(tlPt.x, dpr),
+    topRight: preserveX ? trPt.x : snapDevicePx(trPt.x, dpr),
+    bottom: snapDevicePx(blPt.y, dpr),
+    top: snapDevicePx(tlPt.y, dpr),
+  });
+}
+
+/** @param {import('../types/domain.js').Building} building */
+function hasSlope(building) {
+  return building.zoneGeometries?.some(z => z.baseLeft !== z.topLeft || z.baseRight !== z.topRight) ?? false;
+}
+
+/** @param {import('../types/domain.js').Building} building @param {Paint.ZoneBox[]} boxes */
+export function getMassingBoxes(building, boxes) {
+  if (!building.zoneGeometries.some((z, i) => z.taperStartIndex != null && z.taperStartIndex < i)) return boxes;
+  return mergeTaperProfiles(building.zoneGeometries, boxes);
 }
 
 /** @param {import('../types/domain.js').Building} building */
@@ -85,8 +86,8 @@ export function hasSteppedMassing(building) {
     if (
       Math.abs(zoneGeometry.xLeft - building.x) > 0.05 ||
       Math.abs(zoneGeometry.width - building.width) > 0.05 ||
-      Math.abs(zoneGeometry.taperLeftDeg || 0) > 0.05 ||
-      Math.abs(zoneGeometry.taperRightDeg || 0) > 0.05
+      zoneGeometry.baseLeft !== zoneGeometry.topLeft ||
+      zoneGeometry.baseRight !== zoneGeometry.topRight
     ) {
       return true;
     }
@@ -102,12 +103,13 @@ export function hasSteppedMassing(building) {
  */
 export function getZoneBoxesForBuilding(building, camera, dpr, bulkhead) {
   const zoneGeometries = building.zoneGeometries || [];
+  const preserveX = hasSlope(building);
   return zoneGeometries.map((zoneGeometry, zoneIndex) => {
     const clipTop =
       bulkhead?.isIntegrated && zoneIndex === zoneGeometries.length - 1 && bulkhead.yBottom < zoneGeometry.yTop
         ? bulkhead.yBottom
         : null;
-    return getZoneScreenPoly(zoneGeometry, building, camera, dpr, clipTop);
+    return getZoneScreenPoly(zoneGeometry, building, camera, dpr, clipTop, preserveX);
   });
 }
 
@@ -116,9 +118,9 @@ export function drawMassing(ctx, { camera, dpr, tone, flags, left, right, top, b
   const groundBox = boxes[0] ?? { baseLeft: left, baseRight: right };
   ctx.fillStyle = 'rgba(35, 52, 72, 0.12)';
   ctx.fillRect(
-    groundBox.baseLeft + 1,
+    snapDevicePx(groundBox.baseLeft, dpr) + 1,
     bottom + 1,
-    Math.max(2, groundBox.baseRight - groundBox.baseLeft),
+    Math.max(2, snapDevicePx(groundBox.baseRight, dpr) - snapDevicePx(groundBox.baseLeft, dpr)),
     Math.min(4, 2.5 * camera.zoom)
   );
 
@@ -171,9 +173,10 @@ export function drawMassing(ctx, { camera, dpr, tone, flags, left, right, top, b
 export function strokeSteppedSilhouette(ctx, boxes, dpr, options = {}) {
   const segments = computeSteppedSilhouetteSegments(boxes, options);
   if (segments.length === 0) return;
+  const preserveX = boxes.some(box => box.isTapered);
   ctx.beginPath();
   for (const s of segments) {
-    if (s.x1 === s.x2) {
+    if (s.x1 === s.x2 && !preserveX) {
       const screenX = snapHalfDevicePx(s.x1, dpr);
       ctx.moveTo(screenX, s.y1);
       ctx.lineTo(screenX, s.y2);

@@ -93,9 +93,11 @@ test('a pinch interrupting a move closes exactly one editing transaction', t => 
     store: {
       hitTest: () => ({ key: 'tower', name: 'Tower', x: 300 }),
       getByKey: () => null,
-      update() {},
     },
-    onBuildingMutated() {},
+    applyDrag(change) {
+      assert.deepEqual(change, { type: 'building', buildingKey: 'tower', patch: { x: 315 } });
+      return true;
+    },
     onDragStart: label => transactions.push(label),
     onDragEnd: mutated => transactions.push(mutated),
   });
@@ -106,6 +108,21 @@ test('a pinch interrupting a move closes exactly one editing transaction', t => 
   send('pointerup', 2, 500, 200);
   assert.deepEqual(transactions, ['Move Tower', true]);
   assert.equal(captures.size, 0);
+});
+
+test('browser zoom shortcuts bypass camera controls', t => {
+  const steps = [];
+  canvasFixture(t, { onZoomStep: step => steps.push(step) });
+  for (const modifier of ['ctrlKey', 'metaKey']) {
+    for (const key of ['+', '=', '-', '_', '0']) {
+      const event = Object.assign(new Event('keydown', { cancelable: true }), { key, [modifier]: true });
+      globalThis.window.dispatchEvent(event);
+      assert.equal(event.defaultPrevented, false);
+    }
+  }
+  assert.deepEqual(steps, []);
+  for (const key of ['+', '-']) globalThis.window.dispatchEvent(Object.assign(new Event('keydown'), { key }));
+  assert.deepEqual(steps, [0.2, -0.2]);
 });
 
 test('canvas shortcuts yield to dialogs and already handled keys', t => {

@@ -126,9 +126,10 @@ export function mountCamera({
     if (sizeChanged) {
       canvas.width = nextPixelW;
       canvas.height = nextPixelH;
-      canvas.style.width = `${cssW}px`;
-      canvas.style.height = `${cssH}px`;
     }
+    // Browser zoom can change the CSS viewport and DPR while keeping the bitmap size.
+    canvas.style.width = `${cssW}px`;
+    canvas.style.height = `${cssH}px`;
 
     camera = setViewport(camera, cssW, cssH);
     getWindows().syncPanelLayout();

@@ -1,7 +1,7 @@
 // @ts-check
 import { getBulkheadRect } from '../buildingGeometry.js';
 import { getBulkheadScreenPoly } from './crown.js';
-import { getZoneBoxesForBuilding, hasSteppedMassing, strokeSteppedSilhouette, traceTrapezoidPath } from './massing.js';
+import { getMassingBoxes, getZoneBoxesForBuilding, hasSteppedMassing, strokeSteppedSilhouette, traceTrapezoidPath } from './massing.js';
 import { worldToScreen } from '../camera.js';
 import { snapDevicePx, snapHalfDevicePx, strokeSnappedRect } from './canvasPrimitives.js';
 
@@ -28,7 +28,7 @@ export function drawBuildingOutlineOverlay(ctx, building, camera, dpr, color, li
   ctx.lineWidth = lineWidth;
   if (stepped) {
     const boxes = getZoneBoxesForBuilding(building, camera, dpr, bulkhead);
-    strokeSteppedSilhouette(ctx, boxes, dpr, {
+    strokeSteppedSilhouette(ctx, getMassingBoxes(building, boxes), dpr, {
       omitTopEdge: bulkhead.isIntegrated && bulkhead.integratedFloors > 0,
     });
     // Subtle dashed site-boundary bracket along ground datum showing full Site Width

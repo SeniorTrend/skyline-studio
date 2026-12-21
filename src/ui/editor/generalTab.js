@@ -9,7 +9,7 @@ import { computeBuildingMetrics } from '../../buildingGeometry.js';
 import { renderIconSvg } from '../icons.js';
 import { syncRangeVisual } from '../rangeSlider.js';
 
-/** @param {Editor.TabOptions} options */
+/** @param {Editor.GeneralTabOptions} options */
 export function createGeneralTabController({
   inputName,
   btnRerollName,

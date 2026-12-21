@@ -11,7 +11,7 @@ import { numberField } from './numberField.js';
  * @param {number} slack
  * @param {HTMLInputElement} width
  * @param {string} zoneKey
- * @param {Editor.EditorCallbacks} callbacks
+ * @param {Editor.ZoneFieldCallbacks} callbacks
  */
 function offsetField(side, offset, slack, width, zoneKey, callbacks) {
   return numberField({
@@ -32,7 +32,7 @@ function offsetField(side, offset, slack, width, zoneKey, callbacks) {
  * @param {Domain.Zone} zone
  * @param {Domain.ZoneGeometry} zoneGeometry
  * @param {Editor.ZonePosition} positionMode
- * @param {Editor.EditorCallbacks} callbacks
+ * @param {Editor.ZoneFieldCallbacks} callbacks
  */
 export function buildWidthControls(building, zone, zoneGeometry, positionMode, callbacks) {
   const widthRow = document.createElement('div');

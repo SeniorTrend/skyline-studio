@@ -217,8 +217,7 @@ export function createInteractionController(canvas, deps) {
    */
   function moveDraggedBuilding(state, event, world, snapStep) {
     const dxWorld = world.x - state.startWorldX;
-    if (Math.abs(dxWorld) > 1.5) state.moved = true;
-    if (state.moved) {
+    if (state.moved || Math.abs(dxWorld) > 1.5) {
       let nextX = Math.round((state.initialX + dxWorld) / snapStep) * snapStep;
       if (!event.shiftKey) {
         const moving = deps.store.getByKey(state.buildingKey);
@@ -228,8 +227,8 @@ export function createInteractionController(canvas, deps) {
       } else {
         activeSmartGuides = [];
       }
-      deps.store.update(state.buildingKey, { x: nextX, userEdited: true });
-      deps.onBuildingMutated({ recordHistory: false });
+      const changed = deps.applyDrag({ type: 'building', buildingKey: state.buildingKey, patch: { x: nextX } });
+      if (changed) state.moved = true;
     }
   }
 
@@ -290,14 +289,7 @@ export function createInteractionController(canvas, deps) {
     if (state.kind === INTERACTION_STATES.RESIZING_HANDLE) {
       const result = computeResizeHandlePatch(state, world);
       if (!result) return;
-      state.mutated = true;
-      if (result.type === 'zone') {
-        deps.store.updateZone(result.buildingKey, result.zoneKey, result.patch);
-        deps.store.update(result.buildingKey, { userEdited: true });
-      } else {
-        deps.store.update(result.buildingKey, { ...result.patch, userEdited: true });
-      }
-      deps.onBuildingMutated({ recordHistory: false });
+      if (deps.applyDrag(result)) state.mutated = true;
     }
   }
 

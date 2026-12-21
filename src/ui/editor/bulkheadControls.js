@@ -7,7 +7,7 @@ import { getBulkheadRect } from '../../buildingGeometry.js';
 import { computeRecommendedEquilateralFloors } from '../../buildingSchema.js';
 import { clamp, roundTo } from '../../math.js';
 
-/** @param {Editor.TabOptions} options */
+/** @param {Editor.StructureTabOptions} options */
 export function createBulkheadControls({
   bhElevBadgeEl,
   inputBhHeight,

@@ -4,7 +4,7 @@ import { readIdentityFields } from './identityFields.js';
 // Strict savefile & workspace import validator distinguishing empty, truncated, invalid,
 // and unrecognized file standards.
 
-import { ZONE_KINDS } from '../constants.js';
+import { isZoneKind } from '../building/zones.js';
 
 const RECOGNIZED_SAVE_FORMATS = new Set(['skyline-canvas-save']);
 const RECOGNIZED_WORKSPACE_FORMATS = new Set(['skyline-canvas-workspace']);
@@ -17,7 +17,7 @@ function collectUnknownZoneWarnings(buildingsList = []) {
     if (!Array.isArray(b?.zones)) continue;
     for (const z of b.zones) {
       const k = typeof z?.kind === 'string' ? z.kind.trim() : '';
-      if (k && !ZONE_KINDS.includes(k)) {
+      if (k && !isZoneKind(k)) {
         unknownKinds.add(k);
         count += 1;
       }

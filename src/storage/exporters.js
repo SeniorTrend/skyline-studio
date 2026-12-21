@@ -67,7 +67,7 @@ export function exportSavefileToXml(savefile) {
       `    <building id="${escapeXml(b.key)}" name="${escapeXml(b.name)}" x="${b.x}" width="${b.width}" layer="${escapeXml(b.layer)}" tone="${escapeXml(b.tone)}" showZoneDividers="${Boolean(b.showZoneDividers)}">`
     );
     lines.push(
-      `      <bulkhead width="${b.bulkhead.width}" height="${b.bulkhead.height}" offsetRatio="${b.bulkhead.offsetRatio}" taperLeftDeg="${b.bulkhead.taperLeftDeg || 0}" taperRightDeg="${b.bulkhead.taperRightDeg || 0}" apexTriangle="${Boolean(b.bulkhead.apexTriangle)}" integrateEquilateral="${Boolean(b.bulkhead.integrateEquilateral)}" integratedFloors="${b.bulkhead.integratedFloors || 0}" />`
+      `      <bulkhead width="${b.bulkhead.width}" height="${b.bulkhead.height}" offsetRatio="${b.bulkhead.offsetRatio}" taperLeftDeg="${b.bulkhead.taperLeftDeg || 0}" taperRightDeg="${b.bulkhead.taperRightDeg || 0}" apexTriangle="${Boolean(b.bulkhead.apexTriangle)}" integrateEquilateral="${Boolean(b.bulkhead.integrateEquilateral)}" integratedFloors="${b.bulkhead.integratedFloors || 0}"${b.bulkhead.parapet ? ' parapet="true"' : ''} />`
     );
     if (Array.isArray(b.taperGroups) && b.taperGroups.length > 0) {
       lines.push('      <taperGroups>');
@@ -82,8 +82,9 @@ export function exportSavefileToXml(savefile) {
     for (const zone of b.zones) {
       // XML v1 retains inactive mechanical fields on occupied and lobby records.
       const z = /** @type {import('../types/domain.js').ZoneInput} */ (zone);
+      const screen = z.facadeScreen ? ` facadeScreen="${escapeXml(z.facadeScreen)}"` : '';
       lines.push(
-        `        <zone id="${escapeXml(z.key)}" label="${escapeXml(z.label)}" kind="${escapeXml(z.kind)}" floors="${z.floors}" floorHeight="${z.floorHeight}" width="${z.width ?? ''}" offsetRatio="${z.offsetRatio ?? 0.5}" taperLeftDeg="${z.taperLeftDeg || 0}" taperRightDeg="${z.taperRightDeg || 0}" taperGroupId="${escapeXml(z.taperGroupKey || '')}" followBelow="${Boolean(z.followBelow)}" dividerMode="${escapeXml(z.dividerMode || 'none')}" mechStyle="${escapeXml(z.mechStyle)}" barWidthRatio="${z.barWidthRatio}" barHeightRatio="${z.barHeightRatio}" barcodeFacadeWidth="${z.barcodeFacadeWidth}" barcodeLouverWidth="${z.barcodeLouverWidth}" barcodeSpanRatio="${z.barcodeSpanRatio}" />`
+        `        <zone id="${escapeXml(z.key)}" label="${escapeXml(z.label)}" kind="${escapeXml(z.kind)}" floors="${z.floors}" floorHeight="${z.floorHeight}" width="${z.width ?? ''}" offsetRatio="${z.offsetRatio ?? 0.5}" taperLeftDeg="${z.taperLeftDeg || 0}" taperRightDeg="${z.taperRightDeg || 0}" taperGroupId="${escapeXml(z.taperGroupKey || '')}" followBelow="${Boolean(z.followBelow)}" dividerMode="${escapeXml(z.dividerMode || 'none')}" mechStyle="${escapeXml(z.mechStyle)}" barWidthRatio="${z.barWidthRatio}" barHeightRatio="${z.barHeightRatio}" barcodeFacadeWidth="${z.barcodeFacadeWidth}" barcodeLouverWidth="${z.barcodeLouverWidth}" barcodeSpanRatio="${z.barcodeSpanRatio}"${screen} />`
       );
     }
     lines.push('      </zones>');

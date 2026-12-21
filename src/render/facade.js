@@ -1,5 +1,6 @@
 // @ts-check
 /** @import * as Paint from '../types/render.js' */
+import { getFacadeScreens } from '../geometry/facadeScreens.js';
 import { worldToScreen } from '../camera.js';
 import { snapDevicePx, snapHalfDevicePx } from './canvasPrimitives.js';
 import { traceTrapezoidPath } from './massing.js';
@@ -80,7 +81,14 @@ export function drawFacade(ctx, {
         ctx.clip();
       }
 
-      if (zoneGeometry.kind === 'lobby') {
+      if (zoneGeometry.facadeScreen) {
+        for (const row of getFacadeScreens(zoneGeometry)) {
+          const point = worldToScreen(camera, row.x, row.yTop);
+          ctx.fillStyle = row.opening ? tone.stroke : tone.mechBarFill;
+          ctx.globalAlpha = row.opening ? 1 : 0.68;
+          ctx.fillRect(point.x, point.y, row.width * camera.zoom, row.height * camera.zoom);
+        }
+      } else if (zoneGeometry.kind === 'lobby') {
         drawLobbyBays(zoneGeometry, zoneLeft, zoneTop, zoneBottom, zoneWidthPx, zoneHeightPx);
       } else if (zoneGeometry.kind === 'mechanical') {
         drawMechanicalZone(ctx, building, zoneGeometry, tone, camera, dpr, zoneLeft, zoneWidthPx, zoneTop, zoneBottom);

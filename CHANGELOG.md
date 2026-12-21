@@ -2,6 +2,35 @@
 
 All notable changes to **Skyline Studio** are documented here.
 
+## v0.9.0 (2026-12-20)
+- **Zone hierarchy** — Use View → Zone hierarchy to place the roof-to-base list on either side of the editor. Narrow windows stack the list above it.
+- **Zones tab** — Select a row to edit that zone. Hiding the hierarchy keeps the same list and selection in Zones.
+- **Building data** — Structure keeps Taper Sets and the roof bulkhead. Existing saves and exports continue to use v1.
+- **Facade and roof details** — Facade screens can span occupied and mechanical floors. A roof cap marked as a parapet counts toward architectural height.
+- **Continuous tapers** — Joined zones keep a straight slope through mechanical bands on the canvas, in selections and in SVG exports.
+- **Height limit** — Renaming a zone at the 1,000 m ceiling now preserves every floor, including floors with decimal heights.
+- **Headless tools** — Query a floor or add a zone from the terminal. Other apps can create zones and undo or redo changes without opening Studio.
+
+## v0.8.6 (2026-12-20)
+- **Diagnostics** — Open View → Diagnostics to check building, zone and floor counts, canvas and window sizes, zoom and frame timing.
+- **Window position** — Drag the header or use the arrow keys to move the window. Closing it stops sampling unless the FPS counter is on.
+
+## v0.8.5 (2026-12-19)
+- **Split-screen Ribbon** — At 720 px and 100% Interface Scale, Home shows Reset View and both zoom buttons without scrolling.
+- **Status bar** — The Help label stays visible. The status bar shows fewer tips when space is tight.
+- **Editor fields** — Position and bulkhead fields grow with the text. Classic and Ribbon align measurements using tabular digits.
+
+## v0.8.4 (2026-12-14)
+- **Interface Scale** — Choose 90%, 100%, 110%, 125% or 150% under General Settings → Appearance. Camera zoom stays unchanged.
+- **Readability** — Larger text, clearer headings and roomier controls are shared across Classic and Ribbon.
+- **Zoom shortcuts** — Use + and − for the skyline. Ctrl or Command with + or − remains available for browser zoom.
+
+## v0.8.3 (2026-12-14)
+- **Zone selection** — Switching tabs, undoing or redoing edits keeps the highlighted zone selected while it still exists.
+- **Building edits** — Keyboard, canvas, menu and editor changes share lock checks. Each drag remains a single undo step.
+- **Classic and Ribbon** — Both interfaces share text sizing and wrap editor controls on narrow screens.
+- **Save compatibility** — General, Structure and Facade now manage separate sets of building data. Existing saves still use v1.
+
 ## v0.8.2 (2026-12-13)
 - **Independent zone inheritance** — In Settings, choose separately whether new zones inherit setbacks and taper angles. Saved zones stay unchanged.
 - **Mechanical floors** — With taper inheritance on, new mechanical zones continue both angles from the zone below.

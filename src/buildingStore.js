@@ -2,20 +2,18 @@
 /** @import * as Domain from './types/domain.js' */
 // Reactive in-memory building store with zone CRUD, lobby protection, bounds, and hit-testing.
 
-import { LIMITS, ZONE_KINDS } from './constants.js';
+import { LIMITS } from './constants.js';
+import { planZoneEdit } from './building/zoneEdits.js';
+import { createZoneForStack } from './building/zones.js';
 import { DAYTIME_TONES } from './palettes.js';
 import { generateBuildingName } from './nameBank.js';
 import { roundTo } from './math.js';
 import { getBuildingsBounds, hitTestBuildings } from './buildingGeometry.js';
 import {
-  MECH_DEFAULTS,
   createDefaultZonesForTarget,
-  getNextMechanicalZoneLabel,
-  getNextOccupiedZoneLabel,
   normalizeBuilding,
   normalizeLayer,
   normalizeTaperGroup,
-  normalizeZone,
 } from './buildingSchema.js';
 
 /**
@@ -174,64 +172,18 @@ export function createBuildingStore(
   function addZone(buildingKey, zoneSpec = {}, insertIndex = null) {
     const b = getByKey(buildingKey);
     if (!b) return null;
-    const kind = ZONE_KINDS.find(value => value === zoneSpec.kind) ?? 'occupied';
-    let label = zoneSpec.label;
-    if (!label) {
-      if (kind === 'mechanical') label = getNextMechanicalZoneLabel(b.zones);
-      else if (kind === 'lobby') label = 'Lobby';
-      else label = getNextOccupiedZoneLabel(b.zones);
-    }
-
-    let defaultHeight = 4.2;
-    if (kind === 'mechanical') defaultHeight = 6;
-    if (kind === 'lobby') defaultHeight = 7.5;
-    const newZone = normalizeZone(
-      {
-        key: nextZoneKey(b),
-        label,
-        kind,
-        floors: zoneSpec.floors ?? (kind === 'occupied' ? 8 : 1),
-        floorHeight: zoneSpec.floorHeight ?? defaultHeight,
-        width: zoneSpec.width ?? null,
-        offsetRatio: zoneSpec.offsetRatio ?? 0.5,
-        taperLeftDeg: zoneSpec.taperLeftDeg ?? 0,
-        taperRightDeg: zoneSpec.taperRightDeg ?? 0,
-        taperGroupKey: zoneSpec.taperGroupKey ?? null,
-        followBelow: Boolean(zoneSpec.followBelow),
-        dividerMode: zoneSpec.dividerMode ?? 'none',
-        mechStyle: zoneSpec.mechStyle ?? MECH_DEFAULTS.STYLE,
-        barWidthRatio: zoneSpec.barWidthRatio ?? zoneSpec.barcodeSpanRatio ?? MECH_DEFAULTS.BAR_WIDTH_RATIO,
-        barHeightRatio: zoneSpec.barHeightRatio ?? MECH_DEFAULTS.BAR_HEIGHT_RATIO,
-        barcodeFacadeWidth: zoneSpec.barcodeFacadeWidth ?? MECH_DEFAULTS.BARCODE_FACADE_WIDTH,
-        barcodeLouverWidth: zoneSpec.barcodeLouverWidth ?? MECH_DEFAULTS.BARCODE_LOUVER_WIDTH,
-        barcodeSpanRatio: zoneSpec.barcodeSpanRatio ?? zoneSpec.barWidthRatio ?? MECH_DEFAULTS.BARCODE_SPAN_RATIO,
-      },
-      b.zones.length
-    );
-
-    // Clamp only the new zone to remaining 1 km headroom so existing zones are never truncated/dropped
-    const existingHeight = b.zones.reduce((sum, z) => sum + z.floors * z.floorHeight, 0);
-    const remaining = LIMITS.MAX_BUILDING_HEIGHT - existingHeight;
-    if (remaining < LIMITS.MIN_ZONE_FLOOR_HEIGHT) return null;
-    if (newZone.floors * newZone.floorHeight > remaining) {
-      const fitFloors = Math.floor(remaining / newZone.floorHeight);
-      if (fitFloors >= 1) {
-        newZone.floors = fitFloors;
-      } else {
-        newZone.floors = 1;
-        newZone.floorHeight = Math.max(LIMITS.MIN_ZONE_FLOOR_HEIGHT, Math.floor(remaining * 10) / 10);
-      }
-    }
+    const newZone = createZoneForStack(b.zones, nextZoneKey(b), zoneSpec);
+    if (!newZone) return null;
 
     const nextZones = [...b.zones];
     if (insertIndex !== null && insertIndex >= 0 && insertIndex <= nextZones.length) {
       const safeIndex =
-        insertIndex === 0 && nextZones[0]?.kind === 'lobby' && kind !== 'lobby' ? 1 : insertIndex;
+        insertIndex === 0 && nextZones[0]?.kind === 'lobby' && newZone.kind !== 'lobby' ? 1 : insertIndex;
       nextZones.splice(safeIndex, 0, newZone);
     } else {
       nextZones.push(newZone);
     }
-    return update(buildingKey, { zones: nextZones });
+    return update(buildingKey, { zones: nextZones, userEdited: true });
   }
 
   /**
@@ -242,57 +194,9 @@ export function createBuildingStore(
   function updateZone(buildingKey, zoneKey, patch) {
     const b = getByKey(buildingKey);
     if (!b) return null;
-    const otherHeight = b.zones.reduce(
-      (sum, z) => (z.key === zoneKey ? sum : sum + z.floors * z.floorHeight),
-      0
-    );
-    const headroom = Math.max(LIMITS.MIN_ZONE_FLOOR_HEIGHT, LIMITS.MAX_BUILDING_HEIGHT - otherHeight);
-
-    const nextZones = b.zones.map((z) => {
-      if (z.key !== zoneKey) return z;
-      const mergedPatch = { ...patch };
-      // Share barcode span length with centered bar width seamlessly
-      if (mergedPatch.barWidthRatio !== undefined && mergedPatch.barcodeSpanRatio === undefined) {
-        mergedPatch.barcodeSpanRatio = mergedPatch.barWidthRatio;
-      } else if (
-        mergedPatch.barcodeSpanRatio !== undefined &&
-        mergedPatch.barWidthRatio === undefined
-      ) {
-        mergedPatch.barWidthRatio = mergedPatch.barcodeSpanRatio;
-      }
-      const safePatch = z.kind === 'lobby' ? { ...mergedPatch, kind: 'lobby' } : mergedPatch;
-      const candidate = normalizeZone({ ...z, ...safePatch, key: z.key });
-      // Clamp only the edited zone to remaining 1 km headroom so upper zones are never truncated/dropped
-      if (candidate.floors * candidate.floorHeight > headroom) {
-        if (safePatch.floors !== undefined && safePatch.floorHeight === undefined) {
-          candidate.floors = Math.max(1, Math.floor(headroom / candidate.floorHeight));
-        } else if (safePatch.floorHeight !== undefined && safePatch.floors === undefined) {
-          candidate.floorHeight = Math.max(
-            LIMITS.MIN_ZONE_FLOOR_HEIGHT,
-            Math.floor((headroom / candidate.floors) * 10) / 10
-          );
-        } else {
-          const fitFloors = Math.floor(headroom / candidate.floorHeight);
-          if (fitFloors >= 1) {
-            candidate.floors = fitFloors;
-          } else {
-            candidate.floors = 1;
-            candidate.floorHeight = Math.max(LIMITS.MIN_ZONE_FLOOR_HEIGHT, Math.floor(headroom * 10) / 10);
-          }
-        }
-      }
-      return candidate;
-    });
-
-    // Auto-expand Site Width up to 200 m if a zone is widened beyond current site width (#30)
-    let nextSiteWidth = b.width;
-    if (patch?.width !== undefined && patch.width !== null && Number.isFinite(Number(patch.width))) {
-      const requestedW = Math.min(LIMITS.MAX_WIDTH, Math.max(LIMITS.MIN_ZONE_WIDTH, Number(patch.width)));
-      if (requestedW > nextSiteWidth) {
-        nextSiteWidth = requestedW;
-      }
-    }
-    return update(buildingKey, { width: nextSiteWidth, zones: nextZones });
+    const edit = planZoneEdit(b, zoneKey, patch);
+    if (!edit) return null;
+    return update(buildingKey, edit);
   }
 
   /**
@@ -357,7 +261,7 @@ export function createBuildingStore(
    */
   function updateTaperGroup(buildingKey, groupKey, patch) {
     const b = getByKey(buildingKey);
-    if (!b) return null;
+    if (!b?.taperGroups.some(group => group.key === groupKey)) return null;
     const nextGroups = (b.taperGroups || []).map((g, idx) =>
       g.key === groupKey ? normalizeTaperGroup({ ...g, ...patch, key: g.key }, idx) : g
     );
@@ -370,7 +274,7 @@ export function createBuildingStore(
    */
   function removeTaperGroup(buildingKey, groupKey) {
     const b = getByKey(buildingKey);
-    if (!b) return null;
+    if (!b?.taperGroups.some(group => group.key === groupKey)) return null;
     const nextGroups = (b.taperGroups || []).filter((g) => g.key !== groupKey);
     const nextZones = b.zones.map((z) =>
       z.taperGroupKey === groupKey ? { ...z, taperGroupKey: null } : z
@@ -385,6 +289,7 @@ export function createBuildingStore(
   function assignTaperGroupToZones(buildingKey, groupKey, { includeLobby = false } = {}) {
     const b = getByKey(buildingKey);
     if (!b) return null;
+    if (groupKey && !b.taperGroups.some(group => group.key === groupKey)) return null;
     const targetGroupKey = groupKey || null;
     const nextZones = b.zones.map((z) => {
       if (z.kind === 'lobby') {

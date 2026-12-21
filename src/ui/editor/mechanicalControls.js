@@ -7,7 +7,7 @@ import { createLabeledSlider, syncRangeVisual } from '../rangeSlider.js';
 
 /**
  * @param {Extract<Domain.Zone, { kind: 'mechanical' }>} zone
- * @param {Editor.EditorCallbacks} callbacks
+ * @param {Editor.ZoneFieldCallbacks} callbacks
  */
 export function buildMechStylePanel(zone, callbacks) {
   const mechPanel = document.createElement('div');

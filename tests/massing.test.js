@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 
 import {
   LIMITS,
+  computeBuildingFloors,
   computeBuildingMetrics,
   computeStructureMetrics,
   createBuildingStore,
@@ -401,6 +402,64 @@ describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () 
     assert.equal(withLobby.zoneGeometries[1].baseLeft, withLobby.zoneGeometries[0].topLeft);
   });
 
+  test('short occupied and mechanical zones use the same slope as one uninterrupted taper', () => {
+    const profile = { width: 59, floorHeight: 3.4, taperGroupKey: 'upper' };
+    const base = { kind: 'occupied', width: 59, floors: 60, floorHeight: 4 };
+    const build = zones => normalizeBuilding({
+      x: 468.1, width: 63.8,
+      taperGroups: [{ key: 'upper', taperLeftDeg: 1 }],
+      zones: [base, ...zones, { ...base, width: 42, floors: 1 }],
+    });
+    const split = build(Array.from({ length: 48 }, (_, i) => ({
+      ...profile, kind: i % 3 ? 'occupied' : 'mechanical', floors: 1,
+    })));
+    const single = build([{ ...profile, kind: 'occupied', floors: 48 }]);
+    const edges = b => b.floors.map(f => [f.xLeft, f.xRight, f.topLeft, f.topRight]);
+    assert.deepEqual(edges(split), edges(single));
+    assert.equal(split.zoneGeometries.at(-1).width, 42);
+  });
+
+  test('a taper stops at an explicit restart, angle change or structural limit', () => {
+    const zone = { kind: 'occupied', width: 40, floors: 1, floorHeight: 4, taperLeftDeg: 1, followBelow: true };
+    const tower = normalizeBuilding({
+      width: 60,
+      zones: [
+        { ...zone, followBelow: false }, zone,
+        { ...zone, followBelow: false, width: 30 }, zone,
+        { ...zone, taperLeftDeg: 2 },
+        { ...zone, floors: 100, taperLeftDeg: 20, taperRightDeg: 20 },
+      ],
+    });
+    assert.deepEqual(tower.zoneGeometries.map(z => z.taperStartIndex), [0, 0, 2, 2, 4, null]);
+    assert.equal(tower.zoneGeometries.at(-1).topWidth, LIMITS.MIN_ZONE_TOP_WIDTH);
+  });
+
+  test('each fitted Taper Set uses its own first width and member heights without changing the input', () => {
+    const tower = normalizeBuilding({
+      x: 0, width: 80,
+      taperGroups: [
+        { key: 'lower', mode: 'targetTopWidth', targetTopWidth: 60 },
+        { key: 'upper', mode: 'targetTopWidth', targetTopWidth: 30 },
+      ],
+      zones: [
+        { kind: 'lobby', floors: 1, floorHeight: 8 },
+        { kind: 'occupied', width: 80, floors: 10, floorHeight: 4, taperGroupKey: 'lower' },
+        { kind: 'mechanical', floors: 2, floorHeight: 5, taperGroupKey: 'lower' },
+        { kind: 'occupied', width: 50, floors: 15, floorHeight: 4, taperGroupKey: 'upper' },
+        { kind: 'occupied', floors: 10, floorHeight: 4, taperGroupKey: 'upper' },
+      ],
+    });
+    const groups = Object.freeze(tower.taperGroups.map(group => Object.freeze({ ...group })));
+    const solve = zones => computeBuildingFloors(zones, [], tower, null, groups).zoneGeometries;
+    const first = solve(tower.zones);
+    assert.deepEqual(first.slice(1).map(zone => zone.taperLeftDeg), [11.31, 11.31, 5.71, 5.71]);
+    assert.deepEqual(first.slice(1).map(zone => zone.effectiveFollowBelow), [false, true, false, true]);
+    const changed = solve(tower.zones.with(1, { ...tower.zones[1], width: 70 }));
+    assert.equal(changed[1].taperLeftDeg, 5.71);
+    assert.deepEqual(changed.slice(3), first.slice(3));
+    assert.deepEqual(solve(tower.zones), first);
+  });
+
   test('Taper Sets Fit-to-Top-Width mode, stacked Taper Sets, and store/XML round-trip', () => {
     const store = createBuildingStore([
       {
@@ -438,10 +497,7 @@ describe('v0.8.1 Tapering, Bearing Guard & Integrated Equilateral Bulkhead', () 
 
     const fitted = store.getByKey('tg-b2');
     const lastZm = fitted.zoneGeometries[fitted.zoneGeometries.length - 1];
-    assert.ok(
-      Math.abs(lastZm.topWidth - 30) <= 0.2,
-      `expected topWidth ≈ 30m without manual calculation, got ${lastZm.topWidth}`
-    );
+    assert.equal(lastZm.topWidth, 30);
     const solved = getTaperGroupResolvedAngle(fitted, 'set-fit');
     assert.ok(solved.leftDeg > 4 && solved.leftDeg < 5);
 

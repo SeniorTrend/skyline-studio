@@ -18,7 +18,7 @@ Work down the groups in order. Take one responsibility at a time, keep existing 
 
 ## 2. Incremental type checking
 
-Keep JavaScript modules directly runnable in browsers and Node. TypeScript is a development tool. No bundler, runtime dependency or production compilation step is required for this plan.
+The original v0.8.x checks below started with per-file opt-in. The working tree now enables `checkJs` across `src`. The [P1 migration](../ROADMAP.md#p1-engineering-work) uses Node 24's built-in type stripping for [browser delivery](feature-boundaries.md#typescript-and-delivery) and keeps the runtime free of packages and bundlers.
 
 - [x] Add TypeScript as a direct development dependency and define `npm run typecheck` with strict checks, `allowJs`, `checkJs: false`, `noEmit` and matching NodeNext module and resolution settings.
 - [x] Check one pure JavaScript module with JSDoc and `// @ts-check`. Verify that a deliberately invalid call fails locally before enabling the check in CI.

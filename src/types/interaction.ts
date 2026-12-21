@@ -47,7 +47,7 @@ export interface CanvasKeyboardActions {
 }
 
 export interface InteractionDependencies {
-  store: Pick<Store, 'getByKey' | 'getAll' | 'hitTest' | 'update' | 'updateZone'>;
+  store: Pick<Store, 'getByKey' | 'getAll' | 'hitTest'>;
   getCamera(): Camera;
   setCamera(_next: Camera): void;
   getSelectedKey(): string | null;
@@ -60,7 +60,7 @@ export interface InteractionDependencies {
   onLockedAttempt?(_building: Building): void;
   onDragStart?(_label: string): void;
   onDragEnd?(_mutated: boolean): void;
-  onBuildingMutated(_options: { recordHistory: false }): void;
+  applyDrag(_change: ResizePatch): boolean;
   onAddAtWorldX(_x: number): void;
   onZoomStep(_delta: number): void;
   onContextMenu?(_info: { clientX: number, clientY: number, world: Point, building: Building | null }): void;

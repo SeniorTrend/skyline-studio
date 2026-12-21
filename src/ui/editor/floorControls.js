@@ -7,7 +7,7 @@ import { numberField } from './numberField.js';
 /**
  * @param {Domain.Zone} zone
  * @param {Domain.ZoneGeometry} zoneGeometry
- * @param {Editor.EditorCallbacks} callbacks
+ * @param {Editor.ZoneFieldCallbacks} callbacks
  */
 export function buildFloorControls(zone, zoneGeometry, callbacks) {
   const row = document.createElement('div');

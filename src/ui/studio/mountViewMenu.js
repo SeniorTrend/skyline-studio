@@ -27,7 +27,7 @@ export function mountViewMenu({
     if (open) {
       const r = btnViewMenu.getBoundingClientRect();
       viewMenuEl.style.top = `${Math.round(r.bottom + 4)}px`;
-      viewMenuEl.style.left = `${Math.round(Math.min(window.innerWidth - 248, r.left))}px`;
+      viewMenuEl.style.left = `${Math.round(Math.min(Math.max(4, window.innerWidth - viewMenuEl.offsetWidth - 4), r.left))}px`;
     }
   });
 
@@ -68,6 +68,8 @@ export function mountViewMenu({
     resetWindowLayout();
     closeViewMenu();
   });
+  scope.listen(document.getElementById('toggle-hierarchy'), 'click', closeViewMenu);
+  scope.listen(document.getElementById('toggle-diagnostics'), 'click', closeViewMenu);
   scope.listen(document.getElementById('vm-toggle-fps'), 'click', () => {
     toggleFpsCounter();
     closeViewMenu();

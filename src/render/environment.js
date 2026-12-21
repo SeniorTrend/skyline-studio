@@ -1,6 +1,7 @@
 // @ts-check
 // Canvas 2D environment rendering: sky backdrop, elevation grid, ground datum, and elevation ruler.
 
+import { ANNOTATION_FONT } from './typography.js';
 import { CAMERA_LIMITS } from '../constants.js';
 import { worldToScreen } from '../camera.js';
 import { drawRoundedRect, snapHalfDevicePx } from './canvasPrimitives.js';
@@ -152,7 +153,7 @@ export function drawGroundPlane(ctx, W, H, camera, metrics, groundY, dpr, isDusk
   const lastTick = Math.ceil(metrics.maxWorldX / step) * step;
 
   ctx.save();
-  ctx.font = '500 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  ctx.font = ANNOTATION_FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.lineWidth = 1 / dpr;
@@ -216,7 +217,7 @@ export function drawElevationRuler(ctx, H, camera, metrics, pointerWorld, dpr, i
   const minElev = Math.max(0, Math.floor(metrics.minWorldY / minorStep) * minorStep);
   const maxElev = Math.ceil(metrics.maxWorldY / minorStep) * minorStep;
 
-  ctx.font = '500 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  ctx.font = ANNOTATION_FONT;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
 
@@ -231,7 +232,7 @@ export function drawElevationRuler(ctx, H, camera, metrics, pointerWorld, dpr, i
       ctx.fill();
 
       ctx.fillStyle = '#f8fafc';
-      ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+      ctx.font = ANNOTATION_FONT;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(`${Math.round(pointerWorld.y)}m`, rulerW / 2, py + 0.5);

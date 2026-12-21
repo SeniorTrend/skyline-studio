@@ -7,7 +7,7 @@
 import { createControllerScope } from '../controllerScope.js';
 import { clampArchitecturalColor, DAYTIME_TONES, getTone } from '../../palettes.js';
 
-/** @param {Editor.TabOptions} options */
+/** @param {Editor.FacadeTabOptions} options */
 export function createFacadeTabController({
   toneSwatchesEl,
   inputCustomTone,
@@ -52,7 +52,7 @@ export function createFacadeTabController({
     });
   }
 
-  /** @param {Domain.Building} selected */
+  /** @param {Domain.BuildingFacade} selected */
   function render(selected) {
     for (const btn of /** @type {NodeListOf<HTMLElement>} */ (toneSwatchesEl.querySelectorAll('.tone-swatch'))) {
       btn.setAttribute('aria-pressed', String(btn.dataset.tone === selected.tone));

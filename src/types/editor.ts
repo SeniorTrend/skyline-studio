@@ -1,4 +1,4 @@
-import type { AddedKind, Building } from './domain.js'
+import type { AddedKind, Building, BuildingFacade, BuildingGeneral, BulkheadInput } from './domain.js'
 import type { UiPreferences } from './studio.js'
 
 export type ZonePosition = UiPreferences['defaults']['zonePositionMode']
@@ -15,15 +15,37 @@ export type EditorCallbacks = EditorActions & {
   onRequestClose(): void
   onToggleExpand(): void
 }
-export type EditorOptions = ReturnType<typeof import('../ui/studio/mountEditor.js').editorControls> & {
+type Controls = ReturnType<typeof import('../ui/studio/mountEditor.js').editorControls>
+export type EditorOptions = Controls & {
   callbacks: EditorCallbacks
   getHighlightedZoneKey(): string | null
   getZonePositionMode(): ZonePosition
 }
-export type TabOptions = EditorOptions & { getCurrentBuildingKey(): string | null }
+type Selection = { getCurrentBuildingKey(): string | null }
+type Edit<Fields> = {
+  onUpdate(_patch: Partial<Fields>): void
+  onSync(): void
+}
+export type GeneralTabOptions = Controls['general'] & Selection & {
+  callbacks: Edit<Omit<BuildingGeneral, 'key' | 'locked' | 'hidden'>> & Pick<EditorActions, 'onRerollName'>
+}
+export type FacadeTabOptions = Controls['facade'] & Selection & {
+  callbacks: Edit<BuildingFacade>
+}
+export type ZoneFieldCallbacks = Pick<EditorCallbacks, 'onSync' | 'onUpdateZone'>
+export type StructureTabOptions = Controls['structure'] & Selection & {
+  callbacks: Edit<{ bulkhead: BulkheadInput }> & Pick<EditorCallbacks,
+    'onAddTaperGroup' | 'onUpdateTaperGroup' | 'onRemoveTaperGroup' | 'onAssignTaperGroup'>
+}
+export type ZonesTabOptions = Controls['zones'] & Selection &
+  Pick<EditorOptions, 'getHighlightedZoneKey' | 'getZonePositionMode'> & {
+    callbacks: ZoneFieldCallbacks & Pick<EditorCallbacks,
+      'onHighlightZone' | 'onAddZone' | 'onMoveZone' | 'onRemoveZone'>
+  }
+
 export interface ZoneCardState {
   building: Building
   positionMode: ZonePosition
-  highlightedKey: string | null
+  zoneIndex: number
   groupLayout: string[][]
 }

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createWorkspaceStorage, exportSavefileToJson } from '../src/storage.js';
 import { createBuildingStore } from '../src/buildingStore.js';
 import { resolveInheritedZoneSpec } from '../src/buildingSchema.js';
-import { readSkylineDocument } from '../src/storage/document.js';
+import { normalizeSavefile, readSkylineDocument } from '../src/storage/document.js';
+import { LIMITS } from '../src/constants.js';
 import { createMockStorage } from './helpers/mockStorage.js';
 
 const save = {
@@ -23,6 +24,24 @@ const save = {
 };
 
 describe('Authored documents and resolved geometry', () => {
+  test('renaming a zone at the ceiling preserves every floor through v1 export and reload', () => {
+    const store = createBuildingStore([{ key: 'tower', zones: [
+      { key: 'base', kind: 'lobby', floors: 1, floorHeight: 5.1 },
+      { key: 'mid', kind: 'occupied', floors: 3, floorHeight: 3.3 },
+      { key: 'top', kind: 'occupied', floors: 197, floorHeight: 5 },
+    ] }]);
+    const before = store.getByKey('tower');
+    const edited = store.updateZone('tower', 'mid', { label: 'South' });
+    assert.equal(edited.height, LIMITS.MAX_BUILDING_HEIGHT);
+    assert.deepEqual(edited.floors, before.floors.map(floor => {
+      if (floor.zoneKey === 'mid') return { ...floor, zoneLabel: 'South' };
+      return floor;
+    }));
+    const savefile = normalizeSavefile({ buildings: [edited], config: { randomConfig: { seed: '123456789' } } });
+    const restored = readSkylineDocument(exportSavefileToJson(savefile));
+    assert.deepEqual(restored.buildings, [edited]);
+  });
+
   test('an explicit vertical band survives round trips, a new one inherits solved angles', () => {
     const workspace = createWorkspaceStorage(createMockStorage());
     const imported = workspace.importSaveFromJsonText(JSON.stringify(save));

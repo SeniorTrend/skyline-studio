@@ -26,4 +26,4 @@ export type SessionOptions = {
   onRestore?: (_direction: string, _label: string) => void
   onError?: (_message: string) => void
 }
-export type Selection = { buildingKey: string | null, zoneKey: string | null }
+export type Selection = ReturnType<typeof import('../app/editorSelection.js').createEditorSelection>

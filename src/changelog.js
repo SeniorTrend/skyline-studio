@@ -8,8 +8,119 @@ function releaseNote(title, body) {
 
 export const CHANGELOG_ENTRIES = Object.freeze([
   {
-    version: 'v0.8.2',
+    version: 'v0.9.0',
     badge: 'Current',
+    date: '2026-12-20',
+    items: [
+      releaseNote(
+        'Zone hierarchy',
+        'Use View → Zone hierarchy to place the roof-to-base list on either side of the editor. Narrow windows stack the list above it.'
+      ),
+      releaseNote(
+        'Zones tab',
+        'Select a row to edit that zone. Hiding the hierarchy keeps the same list and selection in Zones.'
+      ),
+      releaseNote(
+        'Building data',
+        'Structure keeps Taper Sets and the roof bulkhead. Existing saves and exports continue to use v1.'
+      ),
+      releaseNote(
+        'Facade and roof details',
+        'Facade screens can span occupied and mechanical floors. A roof cap marked as a parapet counts toward architectural height.'
+      ),
+      releaseNote(
+        'Continuous tapers',
+        'Joined zones keep a straight slope through mechanical bands on the canvas, in selections and in SVG exports.'
+      ),
+      releaseNote(
+        'Height limit',
+        'Renaming a zone at the 1,000 m ceiling now preserves every floor, including floors with decimal heights.'
+      ),
+      releaseNote(
+        'Headless tools',
+        'Query a floor or add a zone from the terminal. Other apps can create zones and undo or redo changes without opening Studio.'
+      ),
+    ],
+  },
+  {
+    version: 'v0.8.6',
+    badge: 'Previous',
+    date: '2026-12-20',
+    items: [
+      releaseNote(
+        'Diagnostics',
+        'Open View → Diagnostics to check building, zone and floor counts, canvas and window sizes, zoom and frame timing.'
+      ),
+      releaseNote(
+        'Window position',
+        'Drag the header or use the arrow keys to move the window. Closing it stops sampling unless the FPS counter is on.'
+      ),
+    ],
+  },
+  {
+    version: 'v0.8.5',
+    badge: 'Previous',
+    date: '2026-12-19',
+    items: [
+      releaseNote(
+        'Split-screen Ribbon',
+        'At 720 px and 100% Interface Scale, Home shows Reset View and both zoom buttons without scrolling.'
+      ),
+      releaseNote(
+        'Status bar',
+        'The Help label stays visible. The status bar shows fewer tips when space is tight.'
+      ),
+      releaseNote(
+        'Editor fields',
+        'Position and bulkhead fields grow with the text. Classic and Ribbon align measurements using tabular digits.'
+      ),
+    ],
+  },
+  {
+    version: 'v0.8.4',
+    badge: 'Previous',
+    date: '2026-12-14',
+    items: [
+      releaseNote(
+        'Interface Scale',
+        'Choose 90%, 100%, 110%, 125% or 150% under General Settings → Appearance. Camera zoom stays unchanged.'
+      ),
+      releaseNote(
+        'Readability',
+        'Larger text, clearer headings and roomier controls are shared across Classic and Ribbon.'
+      ),
+      releaseNote(
+        'Zoom shortcuts',
+        'Use + and − for the skyline. Ctrl or Command with + or − remains available for browser zoom.'
+      ),
+    ],
+  },
+  {
+    version: 'v0.8.3',
+    badge: 'Previous',
+    date: '2026-12-14',
+    items: [
+      releaseNote(
+        'Zone selection',
+        'Switching tabs, undoing or redoing edits keeps the highlighted zone selected while it still exists.'
+      ),
+      releaseNote(
+        'Building edits',
+        'Keyboard, canvas, menu and editor changes share lock checks. Each drag remains a single undo step.'
+      ),
+      releaseNote(
+        'Classic and Ribbon',
+        'Both interfaces share text sizing and wrap editor controls on narrow screens.'
+      ),
+      releaseNote(
+        'Save compatibility',
+        'General, Structure and Facade now manage separate sets of building data. Existing saves still use v1.'
+      ),
+    ],
+  },
+  {
+    version: 'v0.8.2',
+    badge: 'Previous',
     date: '2026-12-13',
     items: [
       releaseNote(

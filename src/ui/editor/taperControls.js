@@ -10,7 +10,7 @@ import { numberField } from './numberField.js';
  * @param {Domain.Zone} zone
  * @param {Domain.ZoneGeometry} zoneGeometry
  * @param {number} zoneIndex
- * @param {Editor.EditorCallbacks} callbacks
+ * @param {Editor.ZoneFieldCallbacks} callbacks
  */
 export function buildTaperSetRow(building, zone, zoneGeometry, zoneIndex, callbacks) {
   // Taper Set assignment & Follow-Below flush join row
@@ -69,7 +69,7 @@ export function buildTaperSetRow(building, zone, zoneGeometry, zoneIndex, callba
 /**
  * @param {Domain.Zone} zone
  * @param {Domain.ZoneGeometry} zoneGeometry
- * @param {Editor.EditorCallbacks} callbacks
+ * @param {Editor.ZoneFieldCallbacks} callbacks
  */
 export function buildTaperRow(zone, zoneGeometry, callbacks) {
   const row = document.createElement('div');

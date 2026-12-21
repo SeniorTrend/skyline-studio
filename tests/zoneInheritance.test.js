@@ -45,6 +45,24 @@ describe('Inheritance by zone kind', () => {
     }
   });
 
+  test('alternating bands follow later edits to their inherited angle set', () => {
+    const { store, add, uiPrefs } = setup(100, [lobby, mechanical, occupied]);
+    const tower = store.addTaperGroup('tower', { key: 'upper', mode: 'angle', taperLeftDeg: 1 });
+    for (const zone of tower.zones.slice(1)) {
+      store.updateZone('tower', zone.key, { taperGroupKey: 'upper' });
+    }
+    add('mechanical');
+    add('occupied');
+    add('mechanical');
+    const edited = store.updateTaperGroup('tower', 'upper', { taperLeftDeg: 2 });
+    for (const zone of edited.zoneGeometries.slice(1)) {
+      assert.equal(zone.taperLeftDeg, 2);
+      assert.equal(zone.taperStartIndex, 1);
+    }
+    uiPrefs.update({ defaults: { inheritTapering: false } });
+    assert.equal(add('mechanical').taperGroupKey, null);
+  });
+
   test('mechanical bands copy solved angles without extending a target-width Taper Set', () => {
     const { store, add } = setup(100, [lobby, occupied]);
     store.addTaperGroup('tower', { name: 'Slope', mode: 'targetTopWidth', targetTopWidth: 45 });

@@ -4,19 +4,22 @@ import { requiredElement } from '../controls.js';
 import { clamp } from '../../math.js';
 import { panByScreenDelta } from '../../camera.js';
 import { clampPanelSize } from '../../uiPrefs.js';
+import { mountHierarchy } from './mountHierarchy.js';
 import { bindPanelGesture } from './panelGesture.js';
 
 /**
  * @param {Pick<import('../../types/controllers.js').StudioServices,
  *   'scope' | 'panelState' | 'uiPrefs' | 'editorUI' | 'getCamera'
  *   | 'setCamera' | 'getRibbon' | 'isMobilePortrait' | 'resizeCanvas' | 'requestRender'
- *   | 'announce'>} options
+ *   | 'announce'> & {restoreDiagnostics(): void, revealSelection(): void}} options
  */
 export function mountWindows({
   scope, panelState, uiPrefs, editorUI, getCamera, setCamera, getRibbon, isMobilePortrait,
-  resizeCanvas, requestRender, announce,
+  resizeCanvas, requestRender, announce, restoreDiagnostics, revealSelection,
 }) {
   const stage = requiredElement('stage');
+  const hierarchy = mountHierarchy({ scope, panelState, uiPrefs, editorUI, setWindowOpen, syncPanelLayout, revealSelection });
+  const editorWorkspace = requiredElement('editor-workspace');
   const btnToggleSidebar = requiredElement('btn-toggle-sidebar');
   const btnToggleEditor = requiredElement('btn-toggle-editor');
   // Left Studio Sidebar shell elements
@@ -42,7 +45,7 @@ export function mountWindows({
     if (!panelState.editorOpen || isMobilePortrait() || panelState.windows.editor.mode === 'docked') {
       return 0;
     }
-    return window.innerHeight <= 500 ? 284 : 324;
+    return editorUI.panelEl.offsetWidth + 10;
   }
 
   function getBottomInset() {
@@ -116,16 +119,20 @@ export function mountWindows({
     const sidebarFloating = !mobile && panelState.windows.sidebar.mode === 'floating';
     const editorFloating = !mobile && panelState.windows.editor.mode === 'floating';
 
+    hierarchy.sync();
     const stageRect = stage.getBoundingClientRect();
 
     /** @param {HTMLElement} el @param {import('../../types/studio.js').Panel} win @param {boolean} isFloating */
     function applyWindowStyle(el, win, isFloating) {
       el.classList.toggle('is-docked', !mobile && !isFloating);
       el.classList.toggle('is-floating', isFloating);
-      if (!mobile && win.width) {
-        el.style.width = `${win.width}px`;
+      const width = !mobile && win.width ? win.width + 'px' : '';
+      if (el === editorUI.panelEl) {
+        el.style.setProperty('--editor-width', width);
+        const leftDock = sidebarFloating ? 0 : sidebarPanelEl.offsetWidth;
+        el.style.setProperty('--left-dock', leftDock + 'px');
       } else {
-        el.style.width = '';
+        el.style.width = width;
       }
       if (isFloating && win.height) {
         el.style.height = `${win.height}px`;
@@ -242,7 +249,8 @@ export function mountWindows({
     panelState.sidebarOpen = !isMobilePortrait();
     panelState.windows.sidebar = { open: panelState.sidebarOpen, mode: 'docked', x: null, y: null, width: null, height: null };
     panelState.windows.editor = { open: panelState.editorOpen, mode: 'docked', x: null, y: null, width: null, height: null };
-    uiPrefs.update({ windows: panelState.windows });
+    uiPrefs.update({ windows: panelState.windows, diagnosticsPosition: null, hierarchySide: 'left' });
+    restoreDiagnostics();
     syncPanelLayout();
     announce('Reset all windows to default docked layout.');
   }
@@ -298,7 +306,7 @@ export function mountWindows({
         if (isMobilePortrait()) return;
         event.stopPropagation();
         panel.classList.add('is-resizing');
-        const { width } = panel.getBoundingClientRect();
+        const width = windowKey === 'editor' ? editorWorkspace.offsetWidth : panel.offsetWidth;
         return { width, x: event.clientX };
       },
       move(event, origin) {

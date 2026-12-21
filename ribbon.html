@@ -33,7 +33,7 @@
               data-tip-title="Version &amp; Changelog"
               data-tip-desc="Open the Skyline Studio release history and current build details."
             >
-              v0.8.2
+              v0.9.0
             </button>
             <span class="topbar-divider" aria-hidden="true"></span>
             <span class="ribbon-save-name" id="ribbon-active-save">Default Skyline</span>
@@ -67,7 +67,7 @@
               data-tip-title="General Settings"
               data-tip-desc="Configure theme, Slate Dusk canvas backdrop, compass orientation, zone defaults, and experimental options."
             >
-              Settings
+              <span data-icon="settings" data-icon-size="14"></span> Settings
             </button>
             <a
               href="./index.html"
@@ -416,7 +416,7 @@
             </div>
 
             <div class="ribbon-group">
-              <div class="ribbon-group-body">
+              <div class="ribbon-group-body ribbon-camera-actions">
                 <button
                   type="button"
                   class="rbtn-lg"
@@ -425,10 +425,7 @@
                   data-tip-shortcut="0"
                   data-tip-desc="Frame the entire skyline cleanly at 1:1 scale (1 meter = 1 CSS pixel)."
                 >
-                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <rect x="3.5" y="4.5" width="13" height="11" rx="1.5" stroke="currentColor" stroke-width="1.5" />
-                    <path d="M7 10h6M10 7v6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-                  </svg>
+                  <span data-icon="scan" data-icon-size="20"></span>
                   <span>Reset View</span>
                 </button>
                 <div class="ribbon-stack">
@@ -436,23 +433,25 @@
                     type="button"
                     class="rbtn-sm"
                     id="btn-zoom-1x"
+                    aria-label="1× camera zoom, one metre per pixel"
                     aria-pressed="true"
                     data-tip-title="True 1:1 Scale (1×)"
                     data-tip-desc="Set canvas zoom to 1.00× where 1 meter equals exactly 1 CSS pixel."
                   >
-                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7.2" cy="7.2" r="4.5" stroke="currentColor" stroke-width="1.3"/><path d="M10.6 10.6L13.8 13.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-                    <span>1&times; Scale (1:1)</span>
+                    <span data-icon="zoom-out" data-icon-size="13"></span>
+                    <span>1&times;<span class="zoom-description"> Scale (1:1)</span></span>
                   </button>
                   <button
                     type="button"
                     class="rbtn-sm"
                     id="btn-zoom-2x"
+                    aria-label="2× camera zoom, two pixels per metre"
                     aria-pressed="false"
                     data-tip-title="Detail Zoom (2×)"
                     data-tip-desc="Zoom in to 2.00× (1 meter = 2 CSS pixels) to inspect individual floor lines and mechanical louvers."
                   >
-                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7.2" cy="7.2" r="4.5" stroke="currentColor" stroke-width="1.3"/><path d="M10.6 10.6L13.8 13.8M5.2 7.2h4M7.2 5.2v4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-                    <span>2&times; Detail</span>
+                    <span data-icon="zoom-in" data-icon-size="13"></span>
+                    <span>2&times;<span class="zoom-description"> Detail</span></span>
                   </button>
                 </div>
               </div>
@@ -467,7 +466,7 @@
                 <div class="ribbon-stack">
                   <label class="ribbon-field" data-tip-title="Building Name" data-tip-desc="Rename the selected tower directly from the Building ribbon.">
                     <span>Name</span>
-                    <input type="text" id="r-bldg-name" aria-label="Building name" maxlength="56" autocomplete="off" style="inline-size: 138px;" />
+                    <input type="text" id="r-bldg-name" aria-label="Building name" maxlength="56" autocomplete="off" />
                   </label>
                   <button
                     type="button"
@@ -497,7 +496,7 @@
                   </div>
                   <label class="ribbon-field" data-tip-title="Horizontal Position X (m)" data-tip-desc="Set the tower's left-edge X coordinate along the skyline corridor.">
                     <span>X (m)</span>
-                    <input type="number" id="r-bldg-x" min="-2000" max="12000" step="1" class="ribbon-field-control" />
+                    <input type="number" id="r-bldg-x" min="-2000" max="12000" step="1" />
                   </label>
                 </div>
                 <div class="ribbon-stack">
@@ -588,11 +587,11 @@
                 <div class="ribbon-stack">
                   <label class="ribbon-field" data-tip-title="Bulkhead Height (m)" data-tip-desc="Adjust the compulsory roof bulkhead height (3.5–24 m).">
                     <span>Height (m)</span>
-                    <input type="number" id="r-bldg-bh-h" min="3.5" max="24" step="0.5" style="inline-size: 52px;" />
+                    <input type="number" id="r-bldg-bh-h" min="3.5" max="24" step="0.5" />
                   </label>
                   <label class="ribbon-field" data-tip-title="Bulkhead Width (m)" data-tip-desc="Adjust the compulsory roof bulkhead width.">
                     <span>Width (m)</span>
-                    <input type="number" id="r-bldg-bh-w" min="5" max="198" step="1" style="inline-size: 52px;" />
+                    <input type="number" id="r-bldg-bh-w" min="5" max="198" step="1" />
                   </label>
                 </div>
                 <div class="ribbon-stack">
@@ -679,7 +678,7 @@
                   <input type="number" id="r-gen-count" min="1" max="100" value="13" />
                 </label>
                 <label class="ribbon-field" data-tip-title="Height Distribution" data-tip-desc="Normal (Gaussian) clusters heights realistically around your Mean and Standard Deviation.">
-                  <span>Dist.</span>
+                  <span>Distribution</span>
                   <select id="r-gen-dist">
                     <option value="normal">Normal</option>
                     <option value="uniform">Uniform</option>
@@ -687,11 +686,11 @@
                   </select>
                 </label>
                 <label class="ribbon-field" data-tip-title="Minimum Height (m)" data-tip-desc="Shortest allowed building height (50–1000 m).">
-                  <span>Min (m)</span>
+                  <span>Min height (m)</span>
                   <input type="number" id="r-gen-min" min="50" max="1000" step="10" value="50" />
                 </label>
                 <label class="ribbon-field" data-tip-title="Maximum Height (m)" data-tip-desc="Tallest allowed building height (up to 1000 m / 1 km).">
-                  <span>Max (m)</span>
+                  <span>Max height (m)</span>
                   <input type="number" id="r-gen-max" min="50" max="1000" step="10" value="400" />
                 </label>
                 <label class="ribbon-field" data-tip-title="Deterministic Seed" data-tip-desc="Same seed + settings reproduce the exact skyline and main avenue.">
@@ -715,6 +714,21 @@
 
           <!-- TAB: VIEW -->
           <div class="ribbon-pane" data-ribbon-pane="view" role="tabpanel" hidden>
+            <div class="ribbon-group">
+              <div class="ribbon-group-body">
+                <div class="ribbon-stack">
+                  <button type="button" class="rbtn-sm" id="toggle-diagnostics" aria-controls="diagnostics-window" aria-expanded="false" aria-pressed="false"
+                      data-tip-title="Diagnostics" data-tip-desc="Inspect skyline counts, canvas size, camera scale and frame timing in a movable window.">
+                    <span data-icon="activity" data-icon-size="14"></span><span>Diagnostics</span>
+                  </button>
+                  <button type="button" class="rbtn-sm" id="toggle-hierarchy" aria-controls="zone-hierarchy" aria-expanded="false" aria-pressed="false"
+                      data-tip-title="Zone hierarchy" data-tip-desc="Show or hide the roof-to-base list beside the Building Editor.">
+                    <span data-icon="layers" data-icon-size="14"></span><span>Zone hierarchy</span>
+                  </button>
+                </div>
+              </div>
+              <div class="ribbon-group-label">Tools</div>
+            </div>
             <div class="ribbon-group">
               <div class="ribbon-group-body">
                 <button
@@ -1089,8 +1103,35 @@
               </button>
             </div>
           </div>
-          <div class="panel-body">
+          <div class="editor-workspace">
+            <aside class="zone-hierarchy" id="zone-hierarchy" aria-label="Zone hierarchy" hidden>
+              <header class="hierarchy-heading">
+                <h3 data-tip-desc="Zones are listed from the roof down to the lobby. Choose a row to edit that zone.">Zone hierarchy</h3>
+                <button type="button" class="btn btn-ghost btn-xs" id="hide-hierarchy" aria-label="Hide zone hierarchy">
+                  <span data-icon="x" data-icon-size="13"></span>Hide
+                </button>
+              </header>
+              <div id="hierarchy-slot"></div>
+              <p class="hierarchy-empty" id="hierarchy-empty">Select a building to see its zones.</p>
+            </aside>
+          <div class="panel-body" id="editor-workspace">
             <section class="inspector-editor" id="editor-section" hidden>
+              <div class="hierarchy-toolbar">
+                <button type="button" id="editor-hierarchy" class="btn btn-ghost btn-xs" aria-controls="zone-hierarchy"
+                  aria-expanded="false" data-tip-title="Zone hierarchy" data-tip-desc="Keep the list of floor zones open while switching between editor tabs.">
+                  <span data-icon="layers" data-icon-size="14"></span>Hierarchy
+                </button>
+                <div class="hierarchy-side" role="group" aria-label="Hierarchy placement" id="hierarchy-placement" hidden>
+                  <button type="button" class="btn btn-ghost btn-xs" id="hierarchy-left" aria-pressed="true"
+                    data-tip-desc="Place the hierarchy on the left of the editor when space permits.">
+                    <span data-icon="panel-left" data-icon-size="13"></span>Left
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="hierarchy-right" aria-pressed="false"
+                    data-tip-desc="Place the hierarchy on the right of the editor when space permits.">
+                    <span data-icon="panel-right" data-icon-size="13"></span>Right
+                  </button>
+                </div>
+              </div>
               <div class="editor-subtabs" role="tablist" aria-label="Building editor sections">
                 <button
                   type="button"
@@ -1102,6 +1143,10 @@
                   aria-controls="tab-panel-general"
                 >
                   General
+                </button>
+                <button type="button" class="editor-subtab" role="tab" id="tab-btn-zones" data-editor-tab="zones"
+                  aria-selected="false" aria-controls="tab-panel-zones" data-tip-desc="Choose a zone to edit its floors, footprint, taper and facade details.">
+                  Zones
                 </button>
                 <button
                   type="button"
@@ -1217,6 +1262,35 @@
                 </div>
               </div>
 
+              <div class="editor-tabpanel" id="tab-panel-zones" role="tabpanel" aria-labelledby="tab-btn-zones"
+                data-editor-tabpanel="zones" hidden>
+                <div class="zone-add-buttons">
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-add-zone" data-tip-desc="Add occupied floors above the top zone.">
+                    <span data-icon="plus-square" data-icon-size="14"></span>Occupied
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-add-mech" data-tip-desc="Add a mechanical zone above the top zone.">
+                    <span data-icon="plus-square" data-icon-size="14"></span>Mechanical
+                  </button>
+                </div>
+                <div id="zones-inline">
+                  <section class="zone-navigation" id="zone-navigation" aria-label="Floor zones from roof to base">
+                    <div class="zone-order">
+                      <span>Roof to base</span>
+                      <span id="zone-count"></span>
+                    </div>
+                    <div class="zone-rows" id="zone-rows"></div>
+                  </section>
+                </div>
+                <p class="hierarchy-empty" id="zone-prompt">Choose a zone to edit its floors and shape.</p>
+                <div class="zone-highlight-bar" id="zone-highlight-bar" hidden>
+                  <strong id="zone-highlight-name"></strong>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-zone-highlight" aria-label="Clear zone selection">
+                    <span data-icon="x" data-icon-size="13"></span>Clear
+                  </button>
+                </div>
+                <div class="zones-list" id="zones-list"></div>
+              </div>
+
               <div
                 class="editor-tabpanel"
                 id="tab-panel-structure"
@@ -1242,15 +1316,6 @@
                   </dl>
                 </div>
 
-                <div class="zone-highlight-bar" id="zone-highlight-bar" hidden>
-                  <span class="zone-highlight-label">
-                    Highlighted: <strong id="zone-highlight-name">&mdash;</strong>
-                  </span>
-                  <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-zone-highlight">
-                    Clear
-                  </button>
-                </div>
-
                 <div class="taper-groups-panel" id="taper-groups-panel">
                   <div class="subsection-header">
                     <h3>Taper Sets</h3>
@@ -1262,21 +1327,7 @@
                   <div class="taper-groups-list" id="taper-groups-list"></div>
                 </div>
 
-                <div class="zones-panel">
-                  <div class="subsection-header">
-                    <h3>Floor Zones <span class="order-hint">(Roof &rarr; Base)</span></h3>
-                    <div class="zone-add-buttons">
-                      <button type="button" class="btn btn-ghost btn-xs" id="btn-add-zone">+ Zone</button>
-                      <button type="button" class="btn btn-ghost btn-xs" id="btn-add-mech">+ Mech</button>
-                      <label for="select-add-zone-kind" class="visually-hidden">Add zone by type</label>
-                      <select id="select-add-zone-kind" class="zone-add-select" title="Add zone by type">
-                        <option value="">Type&hellip;</option>
-                        <option value="occupied">Occupied Zone</option>
-                        <option value="mechanical">Mechanical Zone</option>
-                      </select>
-                    </div>
-                  </div>
-
+                <div class="bulkhead-card">
                   <div class="zone-card bulkhead-zone-card" id="bulkhead-zone-card" data-kind="bulkhead">
                     <div class="zone-card-top">
                       <span class="zone-kind-locked" data-tip-title="Roof Bulkhead" data-tip-desc="Topmost required mechanical/elevator overrun zone. Excluded from Roof, Architectural Height, and Floor Counts; contributes to Tip height.">Roof Bulkhead</span>
@@ -1329,7 +1380,6 @@
                     </div>
                   </div>
 
-                  <div class="zones-list" id="zones-list"></div>
                 </div>
               </div>
 
@@ -1392,9 +1442,23 @@
               <p>Click any tower on the canvas or in the Outliner to inspect and edit its zones, bulkhead, and facade.</p>
             </section>
           </div>
+          </div>
         </aside>
 
         <div id="canvas-context-menu" class="context-menu" role="menu" hidden></div>
+        <aside id="diagnostics-window" class="diagnostics-window" aria-labelledby="diagnostics-title" hidden>
+          <header>
+            <div id="diagnostics-handle" tabindex="0" role="group" aria-label="Move diagnostics with arrow keys"
+              data-tip-title="Move diagnostics" data-tip-desc="Drag or use the arrow keys to move this window. Hold Shift for larger steps.">
+              <span data-icon="activity" data-icon-size="16"></span>
+              <h2 id="diagnostics-title">Diagnostics</h2>
+            </div>
+            <button type="button" class="btn btn-ghost btn-xs" id="close-diagnostics" aria-label="Close diagnostics">
+              <span data-icon="x" data-icon-size="13"></span>Close
+            </button>
+          </header>
+          <div id="diagnostics-readings" aria-live="off"></div>
+        </aside>
       </main>
 
       <!-- ================================================================
@@ -1403,9 +1467,8 @@
       <footer class="status-help-bar" aria-label="Contextual help and status bar">
         <div class="status-help-left">
           <span class="status-help-badge" id="status-help-badge">Help</span>
-          <span class="status-help-text" id="status-help-text">
-            Hover any ribbon command for a detailed tooltip &middot; Drag sky to pan &middot; Scroll to zoom (1&times;&ndash;2&times;) &middot; Right-click any tower for quick actions
-          </span>
+          <span class="status-help-text" id="status-help-text"></span>
+          <span class="status-help-text status-help-default">Drag sky to pan<span> · Scroll to zoom</span><span> · Right-click for actions</span></span>
         </div>
         <div class="status-help-right">
           <span id="status-selection">No selection</span>
@@ -1663,6 +1726,17 @@
           </div>
           <div class="settings-row">
             <div class="settings-row-text">
+              <label for="settings-interface-scale" class="settings-row-label" data-tip-desc="Resize the interface independently of camera zoom.">
+                <span data-icon="zoom-in" data-icon-size="14"></span> Interface Scale
+              </label>
+              <span class="settings-row-desc" id="settings-scale-hint">Resize text and controls while keeping the skyline at the same scale.</span>
+            </div>
+            <select id="settings-interface-scale" aria-describedby="settings-scale-hint"
+              data-tip-title="Interface Scale" data-tip-desc="Applies to both Classic and Ribbon on this device."></select>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-text">
               <label for="settings-backdrop" class="settings-row-label">Canvas Backdrop</label>
               <span class="settings-row-desc">Soft Slate Dusk keeps facades legible in dark mode</span>
             </div>
@@ -1813,7 +1887,7 @@
     <dialog id="changelog-dialog" class="confirm-dialog changelog-dialog" aria-labelledby="changelog-dialog-title">
       <div class="changelog-head">
         <h2 id="changelog-dialog-title">About Skyline Studio</h2>
-        <span class="badge badge-version">v0.8.2</span>
+        <span class="badge badge-version">v0.9.0</span>
       </div>
       <div class="about-meta-card">
         <div class="about-meta-row">

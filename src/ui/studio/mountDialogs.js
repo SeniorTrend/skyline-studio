@@ -46,8 +46,7 @@ export function mountDialogs({ commands, store, selection, markBuildingsChanged,
     onConfirmClearAll: () => {
       commands.clearZoneMemory();
       store.replaceAll([]);
-      selection.buildingKey = null;
-      selection.zoneKey = null;
+      selection.clear();
       markBuildingsChanged({ customized: false, label: 'Clear All Buildings' });
       syncAllViews();
       announce('Cleared all buildings.');

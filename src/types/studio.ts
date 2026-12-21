@@ -1,4 +1,5 @@
 import type { Building, AddedKind, ZoneTemplate, ZoneDefaults } from './domain.js'
+import type { ZONE_POSITION_MODES } from '../constants.js'
 
 export type Panel = {
   open: boolean
@@ -9,6 +10,10 @@ export type Panel = {
   height: number | null
 }
 export interface UiPreferences {
+  hierarchyOpen: boolean
+  hierarchySide: 'left' | 'right'
+  diagnosticsPosition: { x: number, y: number } | null
+  interfaceScale: number
   theme: 'light' | 'dark' | 'system'
   canvasBackdrop: 'auto' | 'dusk' | 'daylight'
   compassFacing: 'north' | 'south'
@@ -21,7 +26,7 @@ export interface UiPreferences {
   layerFilter: string
   allViewMode: string
   subtreeOpen: { foreground: boolean, background: boolean }
-  defaults: Required<ZoneDefaults> & { zonePositionMode: 'align' | 'offset' | 'both' }
+  defaults: Required<ZoneDefaults> & { zonePositionMode: typeof ZONE_POSITION_MODES[number] }
   accessibility: { highContrast: boolean, focusMode: boolean }
   experimental: { crispFloorLines: boolean, hoverCallouts: boolean, showFps: boolean }
   lastZoneGlobal: Record<AddedKind, ZoneTemplate | null>

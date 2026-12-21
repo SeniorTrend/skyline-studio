@@ -7,6 +7,8 @@ import { MECH_STYLES, ZONE_POSITION_MODES } from './constants.js';
 export const UI_PREFS_STORAGE_KEY = 'skyline-canvas-ui-prefs-v1';
 export const COLOR_SCHEME_STORAGE_KEY = 'color-scheme';
 
+export const INTERFACE_SCALES = Object.freeze([90, 100, 110, 125, 150]);
+
 export const PANEL_SIZE_LIMITS = Object.freeze({
   MIN_WIDTH: 240,
   MAX_WIDTH: 540,
@@ -30,6 +32,10 @@ export function clampPanelSize({ width = null, height = null } = {}) {
 /** @returns {import('./types/studio.js').UiPreferences} */
 export function createDefaultUiPrefs() {
   return {
+    hierarchyOpen: false,
+    hierarchySide: 'left',
+    diagnosticsPosition: null,
+    interfaceScale: 100,
     theme: 'system', // 'system' | 'light' | 'dark'
     canvasBackdrop: 'auto', // 'auto' | 'dusk' | 'daylight'
     compassFacing: 'north', // 'north' (W left -> E right) | 'south' (E left -> W right)
@@ -171,6 +177,13 @@ function sanitizePrefs(raw) {
   };
 
   return {
+    hierarchyOpen: raw.hierarchyOpen === true,
+    hierarchySide: raw.hierarchySide === 'right' ? 'right' : 'left',
+    diagnosticsPosition: raw.diagnosticsPosition && Number.isFinite(raw.diagnosticsPosition.x)
+      && Number.isFinite(raw.diagnosticsPosition.y)
+      ? { x: raw.diagnosticsPosition.x, y: raw.diagnosticsPosition.y } : null,
+    interfaceScale: raw.interfaceScale && INTERFACE_SCALES.includes(raw.interfaceScale)
+      ? raw.interfaceScale : base.interfaceScale,
     theme,
     canvasBackdrop,
     compassFacing,

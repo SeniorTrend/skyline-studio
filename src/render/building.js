@@ -7,7 +7,7 @@ import { getTone, resolveHighContrastTone } from '../palettes.js';
 import { getBulkheadRect } from '../buildingGeometry.js';
 import { worldToScreen } from '../camera.js';
 import { snapDevicePx, strokeSnappedRect } from './canvasPrimitives.js';
-import { getZoneBoxesForBuilding, hasSteppedMassing, drawMassing, strokeSteppedSilhouette } from './massing.js';
+import { getMassingBoxes, getZoneBoxesForBuilding, hasSteppedMassing, drawMassing, strokeSteppedSilhouette } from './massing.js';
 import { drawFacade } from './facade.js';
 import { drawStructuralDividers } from './dividers.js';
 import { drawRoofBulkhead } from './crown.js';
@@ -49,7 +49,8 @@ export function drawBuilding(ctx, building, camera, dpr, hairline, flags) {
     left, right, top, bottom, widthPx, heightPx,
   };
 
-  drawMassing(ctx, frame);
+  const massing = stepped ? getMassingBoxes(building, boxes) : boxes;
+  drawMassing(ctx, massing === boxes ? frame : { ...frame, boxes: massing });
   drawFacade(ctx, frame);
   drawStructuralDividers(ctx, frame);
   drawRoofBulkhead(ctx, building, tone, camera, dpr, flags);
@@ -59,7 +60,7 @@ export function drawBuilding(ctx, building, camera, dpr, hairline, flags) {
   ctx.strokeStyle = tone.stroke;
   ctx.lineWidth = 1;
   if (stepped) {
-    strokeSteppedSilhouette(ctx, boxes, dpr, {
+    strokeSteppedSilhouette(ctx, massing, dpr, {
       omitTopEdge: bulkhead.isIntegrated && bulkhead.integratedFloors > 0,
     });
   } else {

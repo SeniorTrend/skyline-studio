@@ -5,7 +5,7 @@ import { numberField } from './numberField.js';
 import { getTaperGroupResolvedAngle } from '../../buildingGeometry.js';
 import { LIMITS } from '../../constants.js';
 
-/** @param {Editor.TabOptions} options */
+/** @param {Editor.StructureTabOptions} options */
 export function createTaperGroups({ taperGroupsListEl, taperGroupsEmptyEl, callbacks }) {
   let renderedGroupsSignature = '';
 

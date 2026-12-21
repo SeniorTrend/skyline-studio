@@ -58,8 +58,9 @@ function renderBackdrop(ctx, { camera, metrics, groundY, W, H, dpr, isDusk, refe
 function renderBuildingsPass(
   ctx,
   passLayer,
-  { camera, buildings, metrics, H, zoom, dpr, isDusk, crispFloorLines, highContrast }
+  frame
 ) {
+  const { camera, buildings, metrics, H, zoom, dpr, isDusk, crispFloorLines, highContrast } = frame;
   const hairline = Math.max(1 / dpr, zoom >= 1.6 ? 0.85 : 1 / dpr);
   const fastMode = buildings.length >= 35;
   const isBackground = getLayerOrder(passLayer) === 0;
@@ -73,6 +74,7 @@ function renderBuildingsPass(
     ) {
       continue;
     }
+    frame.drawn += 1;
     drawBuilding(ctx, building, camera, dpr, hairline, {
       isBackground,
       fastMode,
@@ -125,7 +127,7 @@ function describeFrame(state) {
   const viewKey = `${backdrop}|${crispFloorLines ? 1 : 0}|${highContrast ? 1 : 0}|${underlayKey}|${camera.zoom.toFixed(4)}|${camera.offsetX.toFixed(2)}|${camera.offsetY.toFixed(2)}|${pixelW}x${pixelH}|${dpr}`;
 
   return {
-    camera, buildings, buildingsVersion, layerVersions, layerCacheMode,
+    drawn: 0, camera, buildings, buildingsVersion, layerVersions, layerCacheMode,
     referenceUnderlay, dpr, isDusk, crispFloorLines, highContrast,
     W, H, zoom, metrics, groundY, pixelW, pixelH, orderedLayers, viewKey,
   };
@@ -209,8 +211,10 @@ export function createSceneRenderer(options = {}) {
   const cache = createSceneCache(options);
   const pool = createLayerCachePool(options);
   let mode = 'single';
+  let lastDrawCount = 0;
 
   function resetCaches() {
+    lastDrawCount = 0;
     cache.clear();
     pool.clear();
   }
@@ -242,8 +246,9 @@ export function createSceneRenderer(options = {}) {
       drawCachedScene(ctx, cache, frame);
     }
     ctx.restore();
+    lastDrawCount = frame.drawn;
     return frame.metrics;
   }
 
-  return { render, resetCaches, getCacheStats };
+  return { render, resetCaches, getCacheStats, getLastDrawCount: () => lastDrawCount };
 }

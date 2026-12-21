@@ -7,10 +7,39 @@ import {
   createSeededRng,
   generateRandomSeedString,
   generateRandomSkyline,
+  normalizeRandomConfig,
 } from '../src/model.js';
 import { makeLcgRng } from './helpers/fixtures.js';
 
 describe('skyline generator', () => {
+  test('replays the same heights and floor counts for existing seeds across all distributions', () => {
+    // Recorded before the TypeScript port. Check the drawing order as well as the random sequence.
+    const expected = {
+      normal: [[304.1, 81], [333.4, 80], [402.6, 102], [430.5, 101]],
+      uniform: [[495.5, 140], [521.4, 132], [188.8, 53], [512.9, 115]],
+      skyline: [[534.3, 151], [222.8, 56], [537.9, 152], [215.9, 48]],
+    };
+    for (const [distribution, profiles] of Object.entries(expected)) {
+      const options = { seed: '123456789', count: 4, minHeight: 120, maxHeight: 600, distribution };
+      const buildings = generateRandomSkyline(options);
+      assert.deepEqual(buildings.map(b => b.layer), ['background', 'foreground', 'foreground', 'foreground']);
+      assert.deepEqual(buildings.map(b => [b.height, b.floors.length]), profiles, distribution);
+      const injected = { ...options, seed: 'ignored', rng: createSeededRng(options.seed) };
+      assert.deepEqual(generateRandomSkyline(injected), buildings);
+    }
+  });
+
+  test('blank saved settings retain fixed defaults while direct calls derive the bell curve from the range', () => {
+    const blanks = { count: '', minHeight: '', maxHeight: '', mean: '', stdDev: '' };
+    assert.deepEqual(normalizeRandomConfig(blanks, 'seed'), normalizeRandomConfig({}, 'seed'));
+    const input = { count: '6', minHeight: '100', maxHeight: '600', seed: '998877665' };
+    const saved = normalizeRandomConfig(input);
+    assert.equal(saved.mean, RANDOM_DEFAULTS.MEAN_HEIGHT);
+    assert.equal(saved.stdDev, RANDOM_DEFAULTS.STD_DEV);
+    const derived = { ...saved, mean: 310, stdDev: 120 };
+    assert.deepEqual(generateRandomSkyline(input), generateRandomSkyline(derived));
+  });
+
   test('null options preserve the default count and legacy random source', () => {
     const actual = generateRandomSkyline(null, makeLcgRng(42));
     const expected = generateRandomSkyline(RANDOM_DEFAULTS.COUNT, makeLcgRng(42));

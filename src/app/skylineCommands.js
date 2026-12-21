@@ -7,20 +7,14 @@
 
 import { LIMITS } from '../constants.js';
 import { clamp, generateRandomSeedString, roundTo } from '../math.js';
-import {
-  createDefaultZonesForTarget,
-  extractZoneTemplate,
-  resolveInheritedZoneSpec,
-} from '../buildingSchema.js';
+import { createDefaultZonesForTarget } from '../buildingSchema.js';
+import { createZoneCommands } from './zoneCommands.js';
 import { generateRandomSkyline } from '../skylineGenerator.js';
 import { generateBuildingName } from '../nameBank.js';
 
 /** @param {Session.CommandOptions} options */
 export function createSkylineCommands({ store, uiPrefs }) {
-  /** @type {Record<string, Partial<Record<Domain.AddedKind, string>>>} */
-  const lastZoneKeyByBuilding = Object.create(null);
-  /** @type {Record<string, Domain.Footprint>} */
-  const lastCreatedZoneByBuilding = Object.create(null);
+  const { addZone, rememberZoneTemplate, clearZoneMemory, forgetBuilding } = createZoneCommands({ store, uiPrefs });
   /** @type {{mode: 'copy' | 'cut', snapshot: ReturnType<typeof snapshotBuildingForClipboard>, pasteCount: number} | null} */
   let clipboard = null; // { mode: 'copy' | 'cut', snapshot, pasteCount }
 
@@ -134,68 +128,12 @@ export function createSkylineCommands({ store, uiPrefs }) {
     clipboard = null;
   }
 
-  /**
-   * @param {string} buildingKey
-   * @param {Domain.Zone} zone
-   */
-  function rememberZoneTemplate(buildingKey, zone) {
-    if (!zone || (zone.kind !== 'occupied' && zone.kind !== 'mechanical')) return null;
-    const template = extractZoneTemplate(zone);
-    if (!lastZoneKeyByBuilding[buildingKey]) lastZoneKeyByBuilding[buildingKey] = {};
-    lastZoneKeyByBuilding[buildingKey][zone.kind] = zone.key;
-    // Absolute placement and Taper Set references belong to this building only.
-    const portable = { ...template };
-    delete portable.width;
-    delete portable.offsetRatio;
-    delete portable.taperGroupKey;
-    uiPrefs?.update({ lastZoneGlobal: { [zone.kind]: portable } });
-    return template;
-  }
-
-  function clearZoneMemory() {
-    for (const k of Object.keys(lastZoneKeyByBuilding)) {
-      delete lastZoneKeyByBuilding[k];
-    }
-    for (const k of Object.keys(lastCreatedZoneByBuilding)) {
-      delete lastCreatedZoneByBuilding[k];
-    }
-  }
-
-  /**
-   * @param {string} buildingKey
-   * @param {Domain.AddedKind} kind
-   */
+  /** @param {string} buildingKey @param {Domain.AddedKind} kind */
   function addInheritedZone(buildingKey, kind) {
-    const building = store.getByKey(buildingKey);
-    if (!building || building.locked) return null;
-    const prefs = uiPrefs?.get?.() || {};
-    // Resolve the current zone so changes to its Taper Set are immediately visible.
-    const rememberedKey = lastZoneKeyByBuilding[buildingKey]?.[kind];
-    const remembered = building.zones.find(zone => zone.key === rememberedKey && zone.kind === kind);
-    const spec = resolveInheritedZoneSpec({
-      building,
-      kind,
-      rememberedZone: remembered,
-      lastZoneGlobal: prefs.lastZoneGlobal,
-      lastCreatedZone: lastCreatedZoneByBuilding[buildingKey] || null,
-      defaults: prefs.defaults,
-    });
-    const updated = store.addZone(buildingKey, spec);
-    if (!updated) return null;
-    const added = updated?.zones?.[updated.zones.length - 1] || null;
-    if (added) {
-      rememberZoneTemplate(buildingKey, added);
-      lastCreatedZoneByBuilding[buildingKey] = {
-        width: added.width,
-        offsetRatio: added.offsetRatio,
-      };
-    }
-    return {
-      building: updated,
-      zone: added,
-      widthCapped: Boolean(spec._widthCapped),
-      capWidth: spec._capWidth ?? null,
-    };
+    const result = addZone({ buildingKey, kind });
+    if (!result.ok) return null;
+    const { building, zone, widthCapped, capWidth } = result;
+    return { building, zone, widthCapped, capWidth };
   }
 
   /** @param {number | null} [worldX] */
@@ -256,8 +194,7 @@ export function createSkylineCommands({ store, uiPrefs }) {
     if (!target) return { ok: false, reason: 'not_found', removed: null };
     if (target.locked) return { ok: false, reason: 'locked', removed: null };
     store.remove(key);
-    delete lastZoneKeyByBuilding[key];
-    delete lastCreatedZoneByBuilding[key];
+    forgetBuilding(key);
     return { ok: true, removed: target };
   }
 
@@ -294,6 +231,7 @@ export function createSkylineCommands({ store, uiPrefs }) {
   return {
     rememberZoneTemplate,
     clearZoneMemory,
+    addZone,
     addInheritedZone,
     addRandomBuilding,
     duplicateBuilding,

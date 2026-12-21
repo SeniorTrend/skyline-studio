@@ -1,7 +1,7 @@
 // @ts-check
 /** @import * as Editor from '../../types/editor.js' */
 /** @import * as Domain from '../../types/domain.js' */
-/** @param {Domain.Zone} zone @param {Editor.EditorCallbacks} callbacks */
+/** @param {Domain.Zone} zone @param {Editor.ZoneFieldCallbacks} callbacks */
 export function buildDividerRow(zone, callbacks) {
   const dividerRow = document.createElement('div');
   dividerRow.className = 'zone-divider-row';

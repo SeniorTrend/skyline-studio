@@ -1,8 +1,9 @@
 // @ts-check
-/** @import * as Domain from './types/domain.js' */
+import { createEditorSelection } from './app/editorSelection.js';
+import { createBuildingEdits } from './app/buildingEdits.js';
 /** @import { UiPreferences } from './types/studio.js' */
 // Both interfaces share a workspace session and the same commands.
-import { APP_VERSION, LIMITS } from './constants.js';
+import { APP_VERSION } from './constants.js';
 import { createBuildingStore, roundTo } from './model.js';
 import { createWorkspaceStorage } from './storage.js';
 import { createUiPrefsStore } from './uiPrefs.js';
@@ -11,7 +12,7 @@ import { createWorkspaceSession } from './app/workspaceSession.js';
 import { createControllerScope } from './ui/controllerScope.js';
 import { createDefaultSkyline } from './presets.js';
 import { createHistoryStorage } from './history/historyStorage.js';
-import { renderSkyline, resetRendererCaches } from './renderer.js';
+import { getLastDrawCount, renderSkyline, resetRendererCaches } from './renderer.js';
 import { createSkylineCommands } from './app/skylineCommands.js';
 import { createFpsHudController } from './perf/fpsCounter.js';
 import { createInteractionController } from './interaction.js';
@@ -22,6 +23,7 @@ import { createSettingsDialogController } from './ui/settingsDialog.js';
 import { createTooltipController } from './ui/tooltips.js';
 import { hydrateIcons } from './ui/icons.js';
 import { bindTablistArrowNav } from './ui/a11y.js';
+import { mountDiagnostics } from './ui/studio/mountDiagnostics.js';
 import { mountWindows } from './ui/studio/mountWindows.js';
 import { mountCamera } from './ui/studio/mountCamera.js';
 import { mountViewMenu } from './ui/studio/mountViewMenu.js';
@@ -45,8 +47,6 @@ function button(name) {
 }
 
 const scope = createControllerScope();
-/** @type {import('./types/session.js').Selection} */
-const selection = { buildingKey: null, zoneKey: null };
 const getSelection = () => selection.buildingKey;
 const getWindows = () => windows;
 const getRibbon = () => ribbon;
@@ -75,6 +75,7 @@ btnVersion.textContent = `v${APP_VERSION}`;
 const workspaceStorage = createWorkspaceStorage();
 const initialSave = workspaceStorage.getActiveSave();
 const store = createBuildingStore(initialSave.buildings);
+const selection = createEditorSelection(store);
 
 /** @type {ReturnType<typeof createRibbonController> | null} */
 let ribbon = null;
@@ -102,7 +103,8 @@ function applyThemeMeta(theme) {
 }
 
 /** @param {UiPreferences} prefs */
-function applyA11yPrefs(prefs) {
+function applyDisplayPrefs(prefs) {
+  document.documentElement.style.setProperty('--ui-scale', String(prefs.interfaceScale / 100));
   const hc = Boolean(prefs?.accessibility?.highContrast);
   const focus = Boolean(prefs?.accessibility?.focusMode);
   document.documentElement.dataset.highContrast = hc ? 'true' : 'false';
@@ -119,31 +121,12 @@ function getEffectiveBackdrop() {
   return darkUi ? 'dusk' : 'daylight';
 }
 
-/** @param {string} buildingKey @param {Domain.AddedKind} kind */
-function addInheritedZoneToBuilding(buildingKey, kind) {
-  const cur = store.getByKey(buildingKey);
-  if (!cur) return false;
-  if (cur.locked) {
-    announce(`${cur.name} is locked. Unlock it before editing.`);
-    return false;
-  }
-  const result = commands.addInheritedZone(buildingKey, kind);
-  if (!result || !result.building) {
-    announce('Height capped at ' + LIMITS.MAX_BUILDING_HEIGHT + ' m ceiling — cannot add another zone.');
-    return false;
-  }
-  store.update(buildingKey, { userEdited: true });
-  markBuildingsChanged({ label: `Add ${kind === 'mechanical' ? 'Mechanical' : 'Occupied'} Zone` });
-  syncAllViews();
-  if (result.widthCapped && result.capWidth) {
-    announce(`Width capped to ${result.capWidth} m to match the zone below.`);
-  }
-  return true;
-}
+const edits = createBuildingEdits({ store, selection, commands, announce, markBuildingsChanged, syncAllViews });
+const addInheritedZoneToBuilding = edits.addZone;
 
 const initialPrefs = uiPrefs.get();
 applyThemeMeta(initialPrefs.theme);
-applyA11yPrefs(initialPrefs);
+applyDisplayPrefs(initialPrefs);
 
 /** @type {import('./types/controllers.js').PanelState} */
 const panelState = {
@@ -188,8 +171,7 @@ const session = createWorkspaceSession({
     dialogs.cancelDelete();
     closeContextMenu();
     commands.clearZoneMemory();
-    if (selection.buildingKey && !store.getByKey(selection.buildingKey)) selection.buildingKey = null;
-    selection.zoneKey = null;
+    selection.reconcile();
     buildingsVersion += 1;
     syncAllViews();
     announce(direction + ': ' + label + '.');
@@ -243,7 +225,7 @@ const fpsHud = createFpsHudController({ badgeEl: fpsIndicator });
 
 function syncFpsHud() {
   const show = Boolean(uiPrefs.get().experimental.showFps);
-  fpsHud.setEnabled(show);
+  fpsHud.setEnabled(show, diagnostics.getSample());
   const vmFpsLabel = document.getElementById('vm-toggle-fps-label') || document.getElementById('vm-toggle-fps');
   if (vmFpsLabel) vmFpsLabel.textContent = show ? 'Hide FPS Counter' : 'Show FPS Counter';
   ribbon?.renderFps(show);
@@ -288,6 +270,7 @@ function drawFrame() {
 const viewport = mountCamera({ scope, canvas, canvasViewport, store, initialSave, getSelection,
   getWindows, drawFrame: paintNow, requestRender, scheduleAutosave });
 const { resizeCanvas, reframeDefault, applyZoom, updateHudReadouts, getCamera, setCamera } = viewport;
+const diagnostics = mountDiagnostics({ canvas, store, getCamera, uiPrefs, getLastDrawCount, syncFpsHud, requestRender });
 const drafting = mountDrafting({ scope, canvas, getRibbon, requestRender, announce });
 const { toggleMeasureMode, toggleTracePanel } = drafting;
 const visualExports = mountExports({ scope, store, workspaceStorage, uiPrefs, getEffectiveBackdrop,
@@ -337,39 +320,37 @@ function loadSaveIntoRuntime(save) {
   session.load(save).catch(() => announce('Could not load the skyline.'));
   randomConfig = { ...save.config.randomConfig };
   generatorUI.syncFromConfig(randomConfig);
-  selection.buildingKey = null;
+  selection.clear();
   buildingsVersion += 1;
 
   viewport.restore(save.config?.camera);
-  selection.zoneKey = null;
   syncAllViews();
 }
 
 /** @param {string | null} key @param {{openEditor?: boolean, ensureVisible?: boolean}} [options] */
 function selectBuilding(key, options = {}) {
-  if (selection.buildingKey !== key) {
-    selection.zoneKey = null;
-  }
-  selection.buildingKey = key;
+  selection.selectBuilding(key);
   if (key && options.openEditor) {
     panelState.editorOpen = true;
     if (isMobilePortrait()) panelState.sidebarOpen = false;
     syncPanelLayout({ shiftMobileCamera: true });
   }
 
-  if (key && options.ensureVisible) viewport.ensureVisible(key);
+  if (key && options.ensureVisible) {
+    if (options.openEditor && uiPrefs.get().hierarchyOpen) resizeCanvas(false);
+    viewport.ensureVisible(key);
+  }
   syncAllViews();
 }
 
-const buildings = buildingActions({ store, commands, selection, selectBuilding,
+const buildings = buildingActions({ store, edits, commands, selection, selectBuilding,
   clearHover: /** @param {string} key */ key => interaction.clearHoverIf(key), markBuildingsChanged, syncAllViews,
   getDialogs: () => dialogs, announce, getRibbon });
 const { addBuildingAt, removeBuildingByKey, syncClipboardControls, copyBuildingByKey,
   cutBuildingByKey, pasteBuildingFromClipboard } = buildings;
 const { openBuildingContextMenu, openCanvasContextMenu, closeContextMenu } = mountContextMenus({
-  scope, store, commands, buildings, camera: viewport, exports: visualExports, panelState,
-  getWindows, selectBuilding, addInheritedZoneToBuilding, openSettings, markBuildingsChanged,
-  syncAllViews, persistActiveNow, announce,
+  scope, edits, commands, buildings, camera: viewport, exports: visualExports, panelState,
+  getWindows, selectBuilding, addInheritedZoneToBuilding, openSettings, persistActiveNow, announce,
 });
 const dialogs = mountDialogs({ commands, store, selection, markBuildingsChanged, syncAllViews, announce });
 const filesUI = mountFiles({ workspaceStorage, historyStorage, session, store,
@@ -378,8 +359,7 @@ const filesUI = mountFiles({ workspaceStorage, historyStorage, session, store,
 function runSeededRandomize(useFreshSeed = false) {
   const { buildings, config } = commands.randomizeSkyline(randomConfig, { useFreshSeed });
   randomConfig = config;
-  selection.buildingKey = null;
-  selection.zoneKey = null;
+  selection.clear();
   generatorUI.syncFromConfig(randomConfig);
   markBuildingsChanged({ customized: false });
   reframeDefault();
@@ -425,22 +405,8 @@ const listUI = createBuildingListController({
   onPrefsChange: (patch) => uiPrefs.update(patch),
   onSelect: (key) => selectBuilding(key, { ensureVisible: true, openEditor: true }),
   onDelete: (key) => removeBuildingByKey(key),
-  onToggleHidden: (key) => {
-    const b = store.getByKey(key);
-    if (!b) return;
-    store.update(key, { hidden: !b.hidden });
-    markBuildingsChanged({ label: `${b.hidden ? 'Show' : 'Hide'} ${b.name}` });
-    syncAllViews();
-    announce(`${b.hidden ? 'Shown' : 'Hidden'} ${b.name}.`);
-  },
-  onToggleLocked: (key) => {
-    const b = store.getByKey(key);
-    if (!b) return;
-    store.update(key, { locked: !b.locked });
-    markBuildingsChanged({ label: `${b.locked ? 'Unlock' : 'Lock'} ${b.name}` });
-    syncAllViews();
-    announce(`${b.locked ? 'Unlocked' : 'Locked'} ${b.name}.`);
-  },
+  onToggleHidden: edits.toggleHidden,
+  onToggleLocked: edits.toggleLocked,
   onContextMenu: (b, e) => openBuildingContextMenu(b, e.clientX, e.clientY),
   onRequestClearAll: requestClearAll,
 });
@@ -450,9 +416,10 @@ const settingsUI = createSettingsDialogController({
   onChangePrefs: (patch) => {
     const next = uiPrefs.update(patch);
     applyThemeMeta(next.theme);
-    applyA11yPrefs(next);
+    applyDisplayPrefs(next);
     updateCompassHud();
     syncFpsHud();
+    if (patch.interfaceScale !== undefined) syncPanelLayout();
     if (patch.layoutMode) {
       panelState.windows.sidebar.mode = patch.layoutMode;
       panelState.windows.editor.mode = patch.layoutMode;
@@ -468,10 +435,11 @@ const settingsUI = createSettingsDialogController({
     requestRender();
   },
   onResetPrefs: () => {
+    diagnostics.setOpen(false);
     const next = uiPrefs.reset();
     commands.clearZoneMemory();
     applyThemeMeta(next.theme);
-    applyA11yPrefs(next);
+    applyDisplayPrefs(next);
     updateCompassHud();
     syncFpsHud();
     panelState.windows = {
@@ -498,11 +466,17 @@ const settingsUI = createSettingsDialogController({
 });
 
 const { editorUI, editorActions } = mountEditor({
-  selection, store, uiPrefs, markBuildingsChanged, syncAllViews, announce, addInheritedZoneToBuilding,
+  selection, store, uiPrefs, edits, syncAllViews, announce,
   commands, panelState, getWindows, buildings,
 });
 const windows = mountWindows({ scope, panelState, uiPrefs, editorUI, getCamera, setCamera, getRibbon,
-  isMobilePortrait, resizeCanvas, requestRender, announce });
+  isMobilePortrait, resizeCanvas, requestRender, announce, restoreDiagnostics: diagnostics.restorePosition,
+  revealSelection() {
+    if (!selection.buildingKey || isMobilePortrait()) return;
+    resizeCanvas(false);
+    viewport.ensureVisible(selection.buildingKey);
+  },
+});
 const { getBottomInset, setSidebarTab, syncPanelLayout, setWindowOpen, toggleWindowMode,
   resetWindowLayout, toggleAllPanelsMode } = windows;
 // Universal Rich Tooltips across Classic & Ribbon UIs
@@ -516,11 +490,11 @@ const isRibbonUi = Boolean(document.getElementById('ribbon-chrome'));
 const quickTour = mountTour({ isRibbonUi, panelState, setWindowOpen, setSidebarTab, uiPrefs });
 mountViewMenu({ scope, panelState, windows, toggleFpsCounter, toggleMeasureMode, toggleTracePanel, quickTour });
 mountKeyboard({ scope, buildings, store, commands, filesUI, session, dialogs, getSelection, selectBuilding,
-  markBuildingsChanged, syncAllViews, reframeDefault, quickTour, toggleFpsCounter, toggleAllPanelsMode,
+  edits, reframeDefault, quickTour, toggleFpsCounter, toggleAllPanelsMode,
   drafting, exports: visualExports, openSettings, announce,
   clearHighlight() {
     if (!selection.zoneKey) return false;
-    selection.zoneKey = null;
+    selection.selectZone(null);
     syncAllViews();
     announce('Cleared zone highlight.');
     return true;
@@ -545,10 +519,7 @@ const interaction = createInteractionController(canvas, {
   onLockedAttempt: (b) => announce(`${b.name} is locked. Unlock it before editing.`),
   onDragStart: session.beginDrag,
   onDragEnd: session.endDrag,
-  onBuildingMutated: options => {
-    markBuildingsChanged(options);
-    syncAllViews();
-  },
+  applyDrag: edits.applyDrag,
   onAddAtWorldX: (worldX) => addBuildingAt(worldX),
   onZoomStep: (delta) => applyZoom(roundTo(getCamera().zoom + delta, 2)),
   onContextMenu: (info) => openCanvasContextMenu(info),
@@ -581,8 +552,7 @@ function requestRestoreDefault() {
     onConfirm: () => {
       commands.clearZoneMemory();
       store.replaceAll(createDefaultSkyline());
-      selection.buildingKey = null;
-      selection.zoneKey = null;
+      selection.clear();
       markBuildingsChanged({ customized: false });
       reframeDefault();
       syncAllViews();
@@ -604,7 +574,9 @@ scope.listen(document.getElementById('btn-factory-reset'), 'click', () => {
       beforeSwitch();
       workspaceStorage.resetAll();
       historyStorage.clearAll().catch(() => {});
+      diagnostics.setOpen(false);
       const freshPrefs = uiPrefs.reset();
+      applyDisplayPrefs(freshPrefs);
       commands.clearZoneMemory();
       applyThemeMeta(freshPrefs.theme);
       updateCompassHud();
@@ -737,7 +709,7 @@ if (!uiPrefs.get().onboardingDone) {
 
 scope.onDestroy(() => resizeObserver.disconnect());
 scope.onDestroy(resetRendererCaches);
-for (const controller of [session, fpsHud, filesUI, dialogs, quickTour, tooltipController,
+for (const controller of [session, fpsHud, diagnostics, filesUI, dialogs, quickTour, tooltipController,
   listUI, generatorUI, editorUI, settingsUI, tabNavigation, ribbon, interaction]) {
   if (controller?.destroy) scope.onDestroy(() => controller.destroy());
 }

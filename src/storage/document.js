@@ -1,41 +1,19 @@
 // @ts-check
-/** @import * as Domain from '../types/domain.js' */
 /** @import * as Doc from '../types/document.js' */
 // Boundary between portable documents and the computed building model.
 import { LIMITS } from '../constants.js';
 import { generateRandomSeedString } from '../math.js';
 import { normalizeBuilding, normalizeRandomConfig } from '../buildingSchema.js';
+import { serializeBuildingForSave } from './buildingSections.js';
 import { validateImportText } from './importValidator.js';
+
+export { serializeBuildingForSave };
 
 /** @returns {Doc.Config} */
 export function createDefaultConfig() {
   return {
     randomConfig: normalizeRandomConfig({}, generateRandomSeedString()),
     camera: null,
-  };
-}
-
-/**
- * @param {Domain.AuthoredBuilding} b
- * @returns {Domain.AuthoredBuilding}
- */
-export function serializeBuildingForSave(b) {
-  return {
-    key: b.key,
-    name: b.name,
-    x: b.x,
-    width: b.width,
-    layer: b.layer,
-    tone: b.tone,
-    showZoneDividers: Boolean(b.showZoneDividers),
-    siteWidthLocked: b.siteWidthLocked !== false,
-    userEdited: Boolean(b.userEdited),
-    hasCustomName: Boolean(b.hasCustomName),
-    hidden: Boolean(b.hidden),
-    locked: Boolean(b.locked),
-    taperGroups: (b.taperGroups || []).map((g) => ({ ...g })),
-    bulkhead: { ...b.bulkhead },
-    zones: b.zones.map((z) => ({ ...z })),
   };
 }
 

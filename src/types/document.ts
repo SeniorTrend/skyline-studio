@@ -1,4 +1,14 @@
-import type { AuthoredBuilding, Building, BuildingInput, GeneratorConfig, GeneratorInput } from './domain.js'
+import type {
+  AuthoredBuilding, Building, BuildingInput, BuildingGeneral, BuildingZones, BuildingStructure, BuildingFacade,
+  GeneratorConfig, GeneratorInput,
+} from './domain.js'
+
+export type BuildingSections = {
+  general: BuildingGeneral
+  zones: BuildingZones
+  structure: BuildingStructure
+  facade: BuildingFacade
+}
 
 type Camera = { zoom: number, offsetX: number, offsetY: number }
 export type Config = { camera: Camera | null, randomConfig: GeneratorConfig }

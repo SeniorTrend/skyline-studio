@@ -4,7 +4,7 @@
 // Stores immutable HistoryNodes in a Map<key, node> with reversible per-building deltas,
 // transaction coalescing, LCA jumpTo, checkpoint compaction, and JSON serialization.
 
-import { serializeBuildingForSave } from '../storage/document.js';
+import { serializeBuildingForSave } from '../storage/buildingSections.js';
 
 /** @param {History.Snapshot} buildings */
 function cloneBuildingList(buildings) {

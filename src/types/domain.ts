@@ -1,12 +1,14 @@
 // Canonical document data. Lengths are metres and angles are degrees.
-export type ZoneKind = 'lobby' | 'occupied' | 'mechanical'
+import type { BUILDING_LAYERS, FACADE_SCREENS, HEIGHT_DISTRIBUTIONS, MECH_STYLES, ZONE_DIVIDER_MODES, ZONE_KINDS } from '../constants.js'
+
+export type ZoneKind = typeof ZONE_KINDS[number]
 export type AddedKind = Exclude<ZoneKind, 'lobby'>
 export type FloorSettings = { floors: number, floorHeight: number }
 export type Footprint = { width: number | null, offsetRatio: number }
 export type Taper = { taperLeftDeg: number, taperRightDeg: number }
 export type ZoneProfile = Taper & { taperGroupKey: string | null, followBelow: boolean }
 export type MechanicalAppearance = {
-  mechStyle: 'barcode' | 'bar' | 'louver'
+  mechStyle: typeof MECH_STYLES[number]
   barWidthRatio: number
   barHeightRatio: number
   barcodeFacadeWidth: number
@@ -16,7 +18,8 @@ export type MechanicalAppearance = {
 export type ZoneBase = FloorSettings & Footprint & ZoneProfile & {
   key: string
   label: string
-  dividerMode: 'none' | 'top' | 'bottom' | 'both'
+  dividerMode: typeof ZONE_DIVIDER_MODES[number]
+  facadeScreen?: typeof FACADE_SCREENS[number]
   unknownKind?: string
 }
 
@@ -61,6 +64,7 @@ export type TaperGroup = Taper & {
 } & ({ mode: 'angle' } | { mode: 'targetTopWidth' })
 
 export type Bulkhead = Taper & {
+  parapet?: boolean
   width: number
   height: number
   offsetRatio: number
@@ -69,29 +73,39 @@ export type Bulkhead = Taper & {
   integratedFloors: number
 }
 
-export type AuthoredBuilding = {
+// Each authored field has one owner. The flat intersection preserves existing callers.
+export type BuildingGeneral = {
   key: string
   name: string
   layer: string
   x: number
   width: number
-  tone: string
   hidden: boolean
   locked: boolean
-  showZoneDividers: boolean
   siteWidthLocked: boolean
   userEdited: boolean
   hasCustomName: boolean
+}
+export type BuildingFacade = { tone: string }
+export type BuildingZones = {
+  showZoneDividers: boolean
   zones: Zone[]
+}
+export type BuildingStructure = {
   taperGroups: TaperGroup[]
   bulkhead: Bulkhead
 }
 
+export type AuthoredBuilding = BuildingGeneral & BuildingZones & BuildingStructure & BuildingFacade
+
 // Records entering normalization may be partial or contain numeric strings.
 type Input<T> = { [K in keyof T]?: number extends T[K] ? string | T[K] : T[K] }
 export type ZoneInput = Input<ZoneBase & MechanicalAppearance> & { kind?: string }
-export type BuildingInput = Omit<Partial<AuthoredBuilding>, 'zones' | 'bulkhead' | 'taperGroups' | 'layer'> & {
+export type GeneralInput = Omit<Partial<BuildingGeneral>, 'layer'> & {
   layer?: string | number
+}
+export type StructureInput = {
+  showZoneDividers?: boolean
   height?: number
   floorHeight?: number
   lobbyHeight?: number
@@ -100,11 +114,17 @@ export type BuildingInput = Omit<Partial<AuthoredBuilding>, 'zones' | 'bulkhead'
   taperGroups?: Input<TaperGroup>[]
   floors?: Pick<Floor, 'index' | 'lit'>[]
 }
+export type BuildingInput = GeneralInput & StructureInput & Partial<BuildingFacade>
 export type TaperInput = Input<TaperGroup>
 export type BulkheadInput = Input<Bulkhead>
 
 // Derived values are regenerated on load. Editor selections never enter these records.
 export type Span = { xLeft: number, xRight: number, width: number }
+export type HorizontalEnvelope = Span & {
+  offsetRatio: number
+  segments: Span[]
+  voids: Span[]
+}
 export type Elevation = { yBottom: number, yTop: number, height: number }
 export type Profile = {
   baseLeft: number
@@ -116,15 +136,23 @@ export type Profile = {
   xLeft?: number
   xRight?: number
 }
-export type ZoneGeometry = Zone & Span & Profile & Elevation & {
+export type ZoneGeometry = Zone & HorizontalEnvelope & Profile & Elevation & {
   zoneIndex: number
+  taperStartIndex: number | null
   baseWidth: number
   topWidth: number
   effectiveFollowBelow: boolean
   minX: number
   maxX: number
-  segments: Span[]
-  voids: Span[]
+}
+export type BulkheadGeometry = Profile & Elevation & {
+  x: number
+  width: number
+  baseWidth: number
+  topWidth: number
+  isTriangle: boolean
+  isIntegrated: boolean
+  integratedFloors: number
 }
 export type Floor = Span & Elevation & {
   index: number
@@ -139,7 +167,7 @@ export type Floor = Span & Elevation & {
   inIntegratedCrown: boolean
   lit: boolean
 }
-export type Building = AuthoredBuilding & {
+export type ResolvedStructure = BuildingStructure & BuildingZones & {
   floors: Floor[]
   zoneGeometries: ZoneGeometry[]
   height: number
@@ -148,15 +176,19 @@ export type Building = AuthoredBuilding & {
   floorHeight: number
   hasMechanical: boolean
 }
+export type Building = BuildingGeneral & BuildingFacade & ResolvedStructure
 export type GeneratorConfig = {
   count: number
   minHeight: number
   maxHeight: number
-  distribution: 'normal' | 'uniform' | 'skyline'
+  distribution: typeof HEIGHT_DISTRIBUTIONS[number]
   mean: number
   stdDev: number
   includeBackgroundLayer: boolean
   seed: string
 }
 export type GeneratorInput = Omit<Input<GeneratorConfig>, 'seed'> & { seed?: string | number }
-export type GeneratorOptions = number | (GeneratorInput & { rng?: () => number })
+export type GeneratorLayer = typeof BUILDING_LAYERS[number]
+export type RandomSource = () => number
+export type GeneratorSettings = GeneratorInput & { rng?: RandomSource }
+export type GeneratorOptions = number | GeneratorSettings

@@ -30,6 +30,7 @@ export function settingsControls() {
     btnSettingsTour: requiredButton('btn-settings-tour'),
     themeBtns: matchingControls('[data-theme-choice]'),
     systemHintEl: requiredElement('settings-system-hint'),
+    selectInterfaceScale: requiredSelect('settings-interface-scale'),
     selectBackdrop: requiredSelect('settings-backdrop'),
     selectCompass: requiredSelect('settings-compass'),
     selectLayout: requiredSelect('settings-layout'),

@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readBrowserModule } from './scripts/browserModules.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 4173);
@@ -35,8 +36,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    const data = await fs.readFile(resolved);
     const ext = path.extname(resolved).toLowerCase();
+    const data = ext === '.js' ? await readBrowserModule(resolved) : await fs.readFile(resolved);
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Cache-Control': 'no-cache',
